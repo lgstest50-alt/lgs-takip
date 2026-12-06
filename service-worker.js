@@ -7,7 +7,7 @@
      - Supabase / CDN   : dokunulmaz (tarayıcı kendi kurallarıyla yönetir)
    ========================================================================== */
 
-var CACHE = 'lgs-takip-v1';
+var CACHE = 'lgs-takip-v2';
 
 var SHELL = [
   './',
@@ -57,8 +57,10 @@ self.addEventListener('fetch', function (event) {
   var url = new URL(request.url);
   if (url.origin !== self.location.origin) return; // Supabase / CDN
 
-  if (request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/') {
-    event.respondWith(networkFirst(request, './index.html'));
+  // HTML ve JS: her zaman ağdan (çevrimdışıysa önbellek) → güncellemeler anında görünür
+  if (request.mode === 'navigate' || url.pathname.endsWith('.html') ||
+      url.pathname === '/' || url.pathname.endsWith('.js')) {
+    event.respondWith(networkFirst(request, url.pathname.endsWith('.js') ? null : './index.html'));
     return;
   }
 
