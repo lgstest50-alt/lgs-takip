@@ -1,8 +1,12 @@
+# Yalnızca site dosyaları yayınlanır.
+# Bunlar Vercel'in "statik site" olarak davranmasını ve gereksiz kurulum
+# yapmamasını sağlar.
 node_modules
+package.json
+package-lock.json
 tests
 docs
 .git
 .github
 *.md
 .DS_Store
-package-lock.json
