@@ -210,7 +210,12 @@
 
     signOut: async function () {
       cache.me = undefined;
-      if (db) await db.auth.signOut();
+      try {
+        if (db) await db.auth.signOut();
+      } catch (err) {
+        // Ağ hatası olsa da yerel oturumu kapat ve giriş ekranına dön
+        console.warn('[lgs] signOut:', err && err.message);
+      }
       location.replace('index.html');
     },
 
@@ -431,6 +436,14 @@
   }
 
   applyBrand();
+
+  // Tüm çıkış bağlantıları (yan menü + alt menü) tek yerden bağlanır.
+  document.addEventListener('click', function (event) {
+    var el = event.target.closest ? event.target.closest('[data-signout]') : null;
+    if (!el) return;
+    event.preventDefault();
+    auth.signOut();
+  });
 
   window.LGS = {
     cfg: cfg,

@@ -270,6 +270,24 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
     page: 'student-detail.html', url: 'student-detail.html?id=s1#denemeler', role: 'parent'
   }, (w) => (w.document.querySelector('#add-exam') === null) || 'Veliye ekleme butonu gösterilmiş');
 
+  ok &= await run('çıkış: yan menü ve alt menü bağlantıları', {
+    page: 'panel.html', url: 'panel.html', role: 'parent'
+  }, (w) => {
+    const links = Array.from(w.document.querySelectorAll('[data-signout]'));
+    if (links.length < 2) return 'çıkış bağlantısı sayısı beklenmedik: ' + links.length;
+
+    let called = 0;
+    w.LGS.auth.signOut = () => { called += 1; return Promise.resolve(); };
+
+    links[links.length - 1].click(); // alt menü (mobil)
+    if (called !== 1) return 'alt menüdeki çıkış işlemedi (çağrı: ' + called + ')';
+
+    links[0].click(); // yan menü (masaüstü)
+    if (called !== 2) return 'yan menüdeki çıkış işlemedi (çağrı: ' + called + ')';
+
+    return true;
+  });
+
   console.log(ok ? '\nTÜM TESTLER GEÇTİ' : '\nBAZI TESTLER BAŞARISIZ');
   process.exit(ok ? 0 : 1);
 })();

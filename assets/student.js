@@ -58,8 +58,6 @@
     h.$$('[data-user-role]').forEach(function (n) { n.textContent = h.roleLabel(me.role); });
     h.$$('[data-user-initials]').forEach(function (n) { n.textContent = h.initials(me.full_name || me.email); });
     h.$$('[data-staff-only]').forEach(function (n) { n.hidden = !h.isStaff(me.role); });
-    var out = h.$('[data-signout]');
-    if (out) out.addEventListener('click', function () { L.auth.signOut(); });
   }
 
   async function loadAll() {

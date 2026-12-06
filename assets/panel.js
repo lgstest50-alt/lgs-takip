@@ -50,8 +50,6 @@
     h.$$('[data-staff-only]').forEach(function (n) { n.hidden = !h.isStaff(me.role); });
     h.$$('[data-viewer-only]').forEach(function (n) { n.hidden = h.isStaff(me.role); });
 
-    var out = h.$('[data-signout]');
-    if (out) out.addEventListener('click', function () { L.auth.signOut(); });
   }
 
   function errorCard(message) {
