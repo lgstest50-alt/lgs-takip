@@ -90,6 +90,9 @@
     }
 
     h.$$('[data-student-name]').forEach(function (n) { n.textContent = student.full_name; });
+
+    var reportLink = h.$('#open-report');
+    if (reportLink) reportLink.href = 'rapor.html?id=' + encodeURIComponent(student.id);
     document.title = student.full_name + ' · ' + (L.cfg.SITE_NAME || 'LGS Takip');
   }
 

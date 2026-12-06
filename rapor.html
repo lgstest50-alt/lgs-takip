@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>LGS Takip · Gelişim Raporu</title>
+  <meta name="theme-color" content="#4f46e5" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body data-page="report">
+
+<div class="app">
+  <div class="main">
+    <header class="topbar no-print">
+      <a class="btn btn-ghost btn-sm" href="panel.html">← Panel</a>
+      <h1>Gelişim raporu</h1>
+      <div class="spacer"></div>
+      <button class="btn btn-primary" id="print-btn">🖨 Yazdır / PDF</button>
+      <div class="user-chip">
+        <div class="avatar" data-user-initials>?</div>
+        <div class="user-meta">
+          <strong data-user-name>Kullanıcı</strong>
+          <span data-user-role>—</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="content" id="report">
+      <div class="card"><div class="empty"><p>Rapor hazırlanıyor…</p></div></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+<script src="assets/config.js" defer></script>
+<script src="assets/core.js" defer></script>
+<script src="assets/charts.js" defer></script>
+<script src="assets/report.js" defer></script>
+</body>
+</html>

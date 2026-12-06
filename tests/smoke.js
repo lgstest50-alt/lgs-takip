@@ -167,7 +167,13 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
   w.eval(read('assets/core.js'));
   w.eval(read('assets/charts.js'));
   if (page !== 'index.html') w.eval(read('assets/pdf.js'));
-  w.eval(read(page === 'index.html' ? 'assets/login.js' : page === 'panel.html' ? 'assets/panel.js' : 'assets/student.js'));
+  const PAGE_SCRIPT = {
+    'index.html': 'assets/login.js',
+    'panel.html': 'assets/panel.js',
+    'student-detail.html': 'assets/student.js',
+    'rapor.html': 'assets/report.js'
+  };
+  w.eval(read(PAGE_SCRIPT[page] || 'assets/student.js'));
 
   for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 10));
 
@@ -322,6 +328,30 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
     if (args.p_student !== 's1') return 'p_student hatalı: ' + args.p_student;
     const row = args.p_results.find((r) => r.subject_code === 'turkce');
     if (!row || row.correct !== 10) return 'güncellenen değer gitmedi: ' + JSON.stringify(row);
+    return true;
+  });
+
+  ok &= await run('rapor: koç için gelişim raporu', {
+    page: 'rapor.html', url: 'rapor.html?id=s1', role: 'coach'
+  }, (w, body) => {
+    if (!body.includes('Gelişim Raporu')) return 'rapor başlığı yok';
+    if (!body.includes('Elif Yılmaz')) return 'öğrenci adı yok';
+    if (!body.includes('Ders bazlı ortalama')) return 'ders ortalamaları yok';
+    if (!body.includes('Tahmini puan')) return 'puan özeti yok';
+    if (!w.document.querySelector('#print-btn')) return 'yazdır butonu yok';
+    return true;
+  });
+
+  ok &= await run('rapor: veli de görebilir', {
+    page: 'rapor.html', url: 'rapor.html?id=s1', role: 'parent'
+  }, (w, body) => body.includes('Gelişim Raporu') && body.includes('Elif Yılmaz') || 'veli raporu çizilmedi');
+
+  ok &= await run('detay: rapor bağlantısı öğrenci id içerir', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'coach'
+  }, (w) => {
+    const link = w.document.querySelector('#open-report');
+    if (!link) return 'rapor bağlantısı yok';
+    if (link.getAttribute('href') !== 'rapor.html?id=s1') return 'bağlantı hatalı: ' + link.getAttribute('href');
     return true;
   });
 

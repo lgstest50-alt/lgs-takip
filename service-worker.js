@@ -14,6 +14,7 @@ var SHELL = [
   './index.html',
   './panel.html',
   './student-detail.html',
+  './rapor.html',
   './manifest.json',
   './assets/style.css',
   './assets/core.js',
@@ -21,6 +22,7 @@ var SHELL = [
   './assets/login.js',
   './assets/panel.js',
   './assets/student.js',
+  './assets/report.js',
   './assets/pdf.js',
   './icons/icon-192.png',
   './icons/icon-512.png'

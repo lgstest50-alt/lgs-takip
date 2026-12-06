@@ -63,13 +63,13 @@
 - [x] Deneme düzenleme (atomik güncelleme — `supabase/migrations/` ile)
 - [x] Konu durumu, notlar (görünürlük kapsamlı), hedef
 - [x] Günlük soru/süre girişi (koç) + 14 günlük grafik
+- [x] Gelişim raporu (`rapor.html`) — yazdır/PDF, grafik + tablolar + notlar
 - [x] PWA (manifest + service worker + ikonlar), mobil alt menü
 - [x] Vercel yapılandırması + güvenlik başlıkları
 - [x] Kurulum dokümanı
 
 ### Bekleyen
 - [ ] S1–S6 cevapları ve canlıya alma
-- [ ] Veli raporu (PDF çıktısı) — "Veli raporu oluştur" yetkisi matriste var, ekran yok
 - [ ] Sıralama / yüzdelik projeksiyonu (yayın bazlı karşılaştırma)
 - [ ] Öğretmen sınıf karşılaştırma görünümü
 - [ ] Push bildirimi (yeni deneme / not)

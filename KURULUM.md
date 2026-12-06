@@ -190,6 +190,15 @@ Uygulama içinden:
 
 ---
 
+## Veli raporu (PDF)
+
+Öğrenci detayında sağ üstteki **📄 Rapor** → tarayıcıda rapor açılır →
+**Yazdır / PDF** → hedef olarak **PDF olarak kaydet** seçin.
+
+Rapor içeriği: dönem özeti, net trendi grafiği, ders bazlı ortalamalar,
+son deneme dökümü, konu durumu, tekrar edilecek konular ve eğitimci notları.
+Telefonda da çalışır (iOS: Paylaş → Yazdır → PDF olarak kaydet).
+
 ## Şema güncellemeleri
 
 İlk kurulumdan sonra şemada değişiklik olursa `supabase/migrations/` altındaki
