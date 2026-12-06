@@ -120,7 +120,9 @@ update public.profiles
    - Ders ders doğru/yanlış/boş girin; net otomatik hesaplanır (yanlış ÷ 3)
    - **Kaydet** → kartlar ve grafikler güncellenir
 4. **Konular** sekmesinden birkaç konuyu "Tekrar gerekli" işaretleyin
-5. Gizli pencerede **veli hesabı** açın → veli kodunu girin → sadece okuma görün
+5. Gizli pencerede **veli hesabı** açın:
+   - **Hesap oluştur** → rol **Veli** → *Davet kodu* alanına **veli kodunu** yazın (tek adımda bağlanır)
+   - Kodu boş bıraktıysanız giriş sonrası paneldeki **"Hesabınızı bağlayın"** ekranından girebilirsiniz
 
 ---
 
