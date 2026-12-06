@@ -61,6 +61,7 @@
 - [x] Detay: Genel / Denemeler / Konular / Notlar / Hedef sekmeleri
 - [x] Deneme girişi (atomik RPC), PDF'ten ön doldurma, silme
 - [x] Konu durumu, notlar (görünürlük kapsamlı), hedef
+- [x] Günlük soru/süre girişi (koç) + 14 günlük grafik
 - [x] PWA (manifest + service worker + ikonlar), mobil alt menü
 - [x] Vercel yapılandırması + güvenlik başlıkları
 - [x] Kurulum dokümanı

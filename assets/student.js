@@ -166,8 +166,10 @@
       '<div class="card"><div class="card-head"><h2>Konu durumu</h2></div>' +
       '<div class="chart-wrap sm">' + (counts.not_started + counts.in_progress + counts.completed + counts.needs_review
         ? '<canvas id="c-donut"></canvas>' : emptyBox('Konu yok')) + '</div></div>' +
-      '<div class="card"><div class="card-head"><h2>Günlük soru</h2></div>' +
-      '<div class="chart-wrap sm">' + (logs.length ? '<canvas id="c-study"></canvas>' : emptyBox('Kayıt yok')) + '</div></div>' +
+      '<div class="card"><div class="card-head"><h2>Günlük soru</h2>' +
+        (h.isStaff(me.role) ? '<span class="card-sub">son 14 gün</span>' : '') + '</div>' +
+      '<div class="chart-wrap sm">' + (logs.length ? '<canvas id="c-study"></canvas>' : emptyBox('Kayıt yok')) + '</div>' +
+      (h.isStaff(me.role) ? quickLogForm() : '') + '</div>' +
       '</div>';
 
     html += '<div class="card" style="margin-top:16px"><div class="card-head"><h2>Odaklanılacak konular</h2>' +
@@ -184,6 +186,44 @@
     if (last) window.LGSCharts.subjectRadar(h.$('#c-radar'), last.exam_results || [], ref.subjects);
     window.LGSCharts.topicDonut(h.$('#c-donut'), counts);
     if (logs.length) window.LGSCharts.studyBars(h.$('#c-study'), logs);
+    bindQuickLog();
+  }
+
+  /* Öğretmen/koç için günlük soru kaydı */
+  function quickLogForm() {
+    var today = new Date().toISOString().slice(0, 10);
+    return '<div class="row" style="margin-top:12px">' +
+      '<input class="input" type="date" id="log-date" value="' + today + '" aria-label="Tarih" />' +
+      '<input class="input num" type="number" min="0" max="5000" id="log-q" placeholder="Soru" aria-label="Soru sayısı" />' +
+      '<input class="input num" type="number" min="0" max="1440" id="log-min" placeholder="Dakika" aria-label="Dakika" />' +
+      '<button class="btn btn-primary" id="log-save">Kaydet</button>' +
+      '</div>';
+  }
+
+  function bindQuickLog() {
+    var btn = h.$('#log-save');
+    if (!btn) return;
+    btn.addEventListener('click', async function () {
+      var date = (h.$('#log-date') && h.$('#log-date').value) || new Date().toISOString().slice(0, 10);
+      var q = Number((h.$('#log-q') || {}).value || 0);
+      var m = Number((h.$('#log-min') || {}).value || 0);
+
+      if (!q && !m) { L.toast('Soru sayısı veya dakika girin.', 'err'); return; }
+
+      btn.disabled = true;
+      try {
+        await L.data.addStudyLog(studentId, {
+          log_date: date,
+          question_count: q,
+          study_minutes: m
+        });
+        L.toast('Günlük kayıt eklendi.', 'ok');
+        await reload();
+      } catch (err) {
+        btn.disabled = false;
+        L.toast(L.humanError(err), 'err');
+      }
+    });
   }
 
   function stat(label, value, hint) {

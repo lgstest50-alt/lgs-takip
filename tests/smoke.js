@@ -80,6 +80,19 @@ function makeDb(opts) {
         (tables[table] = tables[table] || []).push(row);
         return { select() { return { single: async () => ({ data: row, error: null }) }; }, then: (d) => Promise.resolve({ data: [row], error: null }).then(d) };
       },
+      upsert(payload) {
+        const rows = (tables[table] = tables[table] || []);
+        const same = (r) => table === 'study_logs'
+          ? (r.student_id === payload.student_id && r.log_date === payload.log_date)
+          : (r.id === payload.id);
+        const idx = rows.findIndex(same);
+        if (idx >= 0) rows[idx] = Object.assign({}, rows[idx], payload);
+        else rows.push(Object.assign({ id: 'upsert-' + rows.length }, payload));
+        return {
+          select() { return { single: async () => ({ data: rows[idx >= 0 ? idx : rows.length - 1], error: null }) }; },
+          then: (d) => Promise.resolve({ data: rows, error: null }).then(d)
+        };
+      },
       update() { return api; },
       delete() { return api; },
       maybeSingle() { state.maybe = true; return resolve(); },
@@ -119,6 +132,7 @@ function makeDb(opts) {
     },
     channel() { return { on() { return this; }, subscribe() { return this; } }; }
   };
+  client.__tables = tables;
   return client;
 }
 
@@ -269,6 +283,27 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
   ok &= await run('veli: deneme ekleme butonu görünmez', {
     page: 'student-detail.html', url: 'student-detail.html?id=s1#denemeler', role: 'parent'
   }, (w) => (w.document.querySelector('#add-exam') === null) || 'Veliye ekleme butonu gösterilmiş');
+
+  ok &= await run('günlük soru: koç kayıt ekleyebilir', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'coach'
+  }, async (w) => {
+    const q = w.document.querySelector('#log-q');
+    const m = w.document.querySelector('#log-min');
+    const save = w.document.querySelector('#log-save');
+    if (!q || !m || !save) return 'hızlı kayıt formu yok';
+
+    q.value = '120';
+    q.dispatchEvent(new w.Event('input', { bubbles: true }));
+    m.value = '90';
+    save.click();
+    await new Promise((r) => setTimeout(r, 80));
+
+    const rows = (w.supabase.__db.__tables.study_logs || []);
+    if (rows.length !== 1) return 'study_logs kaydı oluşmadı (satır: ' + rows.length + ')';
+    if (Number(rows[0].question_count) !== 120) return 'soru sayısı hatalı: ' + rows[0].question_count;
+    if (Number(rows[0].study_minutes) !== 90) return 'dakika hatalı: ' + rows[0].study_minutes;
+    return true;
+  });
 
   ok &= await run('çıkış: yan menü ve alt menü bağlantıları', {
     page: 'panel.html', url: 'panel.html', role: 'parent'
