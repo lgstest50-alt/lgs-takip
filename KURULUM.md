@@ -190,6 +190,18 @@ Uygulama içinden:
 
 ---
 
+## Şema güncellemeleri
+
+İlk kurulumdan sonra şemada değişiklik olursa `supabase/migrations/` altındaki
+dosyalar **tarih sırasıyla** bir kez çalıştırılır. Her dosya yalnızca ilgili
+fonksiyonu/tabloyu değiştirir; mevcut veriler korunur.
+
+| Dosya | Ne yapar |
+|---|---|
+| `2026-12-06-save-exam-edit.sql` | `save_exam` fonksiyonuna `p_exam_id` ekler (deneme düzenleme) |
+
+Alternatif: `schema.sql` dosyasının tamamı da idempotenttir, baştan çalıştırılabilir.
+
 ## 10) Sorun giderme
 
 | Belirti | Neden / Çözüm |

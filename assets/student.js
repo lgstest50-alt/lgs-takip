@@ -336,7 +336,7 @@
         '<td class="right num"><strong>' + (r ? h.fmtNet(r.net) : '—') + '</strong></td></tr>';
     }).join('');
 
-    L.modal(
+    var box = L.modal(
       '<h2>' + h.esc(exam.publisher || exam.name || 'Deneme') + '</h2>' +
       '<p class="card-sub">' + h.fmtDate(exam.exam_date) + ' · ' + h.esc(examTypeLabel(exam.exam_type)) + '</p>' +
       '<table class="table"><thead><tr><th>Ders</th><th class="right">D</th><th class="right">Y</th>' +
@@ -347,13 +347,26 @@
       '<div class="stat"><div class="stat-label">Tahmini puan</div><div class="stat-value">' + h.fmtNet(exam.estimated_score) + '</div></div>' +
       '</div>' +
       (exam.notes ? '<p style="margin-top:14px"><strong>Not:</strong> ' + h.esc(exam.notes) + '</p>' : '') +
-      '<div class="modal-actions"><button class="btn" data-close>Kapat</button></div>'
-    ).querySelector('[data-close]').addEventListener('click', L.closeModal);
+      '<div class="modal-actions">' +
+      (h.isStaff(me.role) ? '<button class="btn" data-edit>Düzenle</button>' : '') +
+      '<button class="btn btn-primary" data-close>Kapat</button></div>'
+    );
+
+    box.querySelector('[data-close]').addEventListener('click', L.closeModal);
+
+    var editBtn = box.querySelector('[data-edit]');
+    if (editBtn) {
+      editBtn.addEventListener('click', function () {
+        L.closeModal();
+        openExamModal(null, exam);
+      });
+    }
   }
 
   /* Deneme giriş formu */
-  function openExamModal(prefill) {
-    var rows = prefill || [];
+  function openExamModal(prefill, exam) {
+    var editing = exam || null;
+    var rows = prefill || (editing ? (editing.exam_results || []) : []);
     var byCode = {};
     rows.forEach(function (r) { byCode[r.subject_code] = r; });
 
@@ -367,18 +380,29 @@
         '<td class="right num" data-net="' + s.code + '">0,00</td></tr>';
     }).join('');
 
+    var dateValue = editing ? String(editing.exam_date) : new Date().toISOString().slice(0, 10);
+    var publisherValue = editing ? (editing.publisher || '') : '';
+    var nameValue = editing ? (editing.name || '') : '';
+    var typeValue = editing ? (editing.exam_type || 'deneme') : 'deneme';
+
+    function typeOption(value, label) {
+      return '<option value="' + value + '"' + (value === typeValue ? ' selected' : '') + '>' + label + '</option>';
+    }
+
     var box = L.modal(
-      '<h2>Yeni deneme</h2>' +
+      '<h2>' + (editing ? 'Denemeyi düzenle' : 'Yeni deneme') + '</h2>' +
       '<div class="row">' +
       '<div class="field"><label>Tarih *</label><input class="input" type="date" name="exam_date" value="' +
-        new Date().toISOString().slice(0, 10) + '" required /></div>' +
-      '<div class="field"><label>Yayın</label><input class="input" name="publisher" placeholder="Örn: Bilfen" /></div>' +
+        dateValue + '" required /></div>' +
+      '<div class="field"><label>Yayın</label><input class="input" name="publisher" placeholder="Örn: Bilfen" value="' +
+        h.esc(publisherValue) + '" /></div>' +
       '</div>' +
       '<div class="row">' +
       '<div class="field"><label>Tür</label><select name="exam_type">' +
-        '<option value="deneme">Deneme</option><option value="bursluluk">Bursluluk</option>' +
-        '<option value="tarama">Tarama</option><option value="diger">Diğer</option></select></div>' +
-      '<div class="field"><label>Ad / not</label><input class="input" name="name" placeholder="Örn: 3. genel deneme" /></div>' +
+        typeOption('deneme', 'Deneme') + typeOption('bursluluk', 'Bursluluk') +
+        typeOption('tarama', 'Tarama') + typeOption('diger', 'Diğer') + '</select></div>' +
+      '<div class="field"><label>Ad / not</label><input class="input" name="name" placeholder="Örn: 3. genel deneme" value="' +
+        h.esc(nameValue) + '" /></div>' +
       '</div>' +
       '<table class="table" id="exam-rows"><thead><tr><th>Ders</th><th>Doğru</th><th>Yanlış</th><th>Boş</th>' +
       '<th class="right">Net</th></tr></thead><tbody>' + body + '</tbody></table>' +
@@ -386,7 +410,7 @@
       '<div class="modal-actions"><span class="card-sub" id="exam-total">Toplam net: 0,00</span>' +
       '<span class="spacer"></span>' +
       '<button type="button" class="btn" data-close>Vazgeç</button>' +
-      '<button class="btn btn-primary" id="exam-save">Kaydet</button></div>'
+      '<button class="btn btn-primary" id="exam-save">' + (editing ? 'Güncelle' : 'Kaydet') + '</button></div>'
     );
 
     box.querySelector('[data-close]').addEventListener('click', L.closeModal);
@@ -436,10 +460,12 @@
           publisher: box.querySelector('[name=publisher]').value,
           examType: box.querySelector('[name=exam_type]').value,
           name: box.querySelector('[name=name]').value,
+          notes: editing ? editing.notes : null,
+          examId: editing ? editing.id : null,
           results: payloadRows
         });
         L.closeModal();
-        L.toast('Deneme kaydedildi.', 'ok');
+        L.toast(editing ? 'Deneme güncellendi.' : 'Deneme kaydedildi.', 'ok');
         await reload();
       } catch (e2) {
         btn.disabled = false;

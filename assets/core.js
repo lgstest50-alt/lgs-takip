@@ -342,7 +342,8 @@
         p_exam_type: exam.examType || 'deneme',
         p_name: exam.name || null,
         p_notes: exam.notes || null,
-        p_results: exam.results
+        p_results: exam.results,
+        p_exam_id: exam.examId || null
       });
       if (res.error) throw res.error;
       return res.data;

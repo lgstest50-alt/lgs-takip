@@ -446,9 +446,11 @@ grant execute on function public.link_parent_by_code(text) to authenticated;
 grant execute on function public.link_student_by_code(text) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 14b) Denemeyi tek işlemde kaydet (exam + ders sonuçları atomik)
---      İstemci PostgREST üzerinden çok adımlı yazma yapamadığı için RPC.
+-- 14b) Denemeyi tek işlemde kaydet / düzenle (exam + ders sonuçları atomik)
+--      p_exam_id null → yeni kayıt, dolu → güncelleme.
 -- ---------------------------------------------------------------------------
+drop function if exists public.save_exam(uuid, date, text, text, text, text, jsonb);
+
 create or replace function public.save_exam(
   p_student   uuid,
   p_exam_date date,
@@ -456,7 +458,8 @@ create or replace function public.save_exam(
   p_exam_type text,
   p_name      text,
   p_notes     text,
-  p_results   jsonb
+  p_results   jsonb,
+  p_exam_id   uuid default null
 ) returns uuid
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -470,17 +473,37 @@ begin
     raise exception 'invalid_exam_type' using errcode = '22023';
   end if;
 
-  insert into public.exams (student_id, exam_date, publisher, exam_type, name, notes, created_by)
-  values (
-    p_student,
-    coalesce(p_exam_date, current_date),
-    nullif(trim(coalesce(p_publisher, '')), ''),
-    coalesce(p_exam_type, 'deneme'),
-    nullif(trim(coalesce(p_name, '')), ''),
-    nullif(trim(coalesce(p_notes, '')), ''),
-    auth.uid()
-  )
-  returning id into v_id;
+  if p_exam_id is null then
+    -- Yeni deneme
+    insert into public.exams (student_id, exam_date, publisher, exam_type, name, notes, created_by)
+    values (
+      p_student,
+      coalesce(p_exam_date, current_date),
+      nullif(trim(coalesce(p_publisher, '')), ''),
+      coalesce(p_exam_type, 'deneme'),
+      nullif(trim(coalesce(p_name, '')), ''),
+      nullif(trim(coalesce(p_notes, '')), ''),
+      auth.uid()
+    )
+    returning id into v_id;
+  else
+    -- Var olan denemeyi güncelle; deneme gerçekten bu öğrenciye mi ait?
+    update public.exams e
+       set exam_date = coalesce(p_exam_date, e.exam_date),
+           publisher = nullif(trim(coalesce(p_publisher, '')), ''),
+           exam_type = coalesce(p_exam_type, 'deneme'),
+           name      = nullif(trim(coalesce(p_name, '')), ''),
+           notes     = nullif(trim(coalesce(p_notes, '')), '')
+     where e.id = p_exam_id
+       and e.student_id = p_student
+    returning e.id into v_id;
+
+    if v_id is null then
+      raise exception 'exam_not_found' using errcode = 'P0002';
+    end if;
+
+    delete from public.exam_results where exam_id = v_id;
+  end if;
 
   insert into public.exam_results (exam_id, subject_code, correct, wrong, blank)
   select
@@ -505,7 +528,8 @@ begin
   return v_id;
 end $$;
 
-grant execute on function public.save_exam(uuid, date, text, text, text, text, jsonb) to authenticated;
+grant execute on function public.save_exam(uuid, date, text, text, text, text, jsonb, uuid) to authenticated;
+
 
 -- ---------------------------------------------------------------------------
 -- 15) RLS — satır düzeyi güvenlik

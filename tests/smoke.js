@@ -256,6 +256,7 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
     const results = calls[0].args.p_results;
     if (results.length !== 2) return 'Beklenen 2 ders satırı, gelen: ' + results.length;
     if (results[0].subject_code !== 'turkce' || results[0].correct !== 15) return 'Türkçe satırı hatalı: ' + JSON.stringify(results[0]);
+    if (calls[0].args.p_exam_id !== null) return 'Yeni kayıtta p_exam_id null olmalı: ' + JSON.stringify(calls[0].args.p_exam_id);
     return true;
   });
 
@@ -283,6 +284,46 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
   ok &= await run('veli: deneme ekleme butonu görünmez', {
     page: 'student-detail.html', url: 'student-detail.html?id=s1#denemeler', role: 'parent'
   }, (w) => (w.document.querySelector('#add-exam') === null) || 'Veliye ekleme butonu gösterilmiş');
+
+  ok &= await run('deneme düzenleme: mevcut kayıt güncellenir', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1#denemeler', role: 'coach'
+  }, async (w) => {
+    const tick = () => new Promise((r) => setTimeout(r, 30));
+
+    const detailBtn = w.document.querySelector('[data-exam-detail]');
+    if (!detailBtn) return 'Deneme detay butonu yok';
+    detailBtn.click();
+    await tick();
+
+    const editBtn = w.document.querySelector('[data-edit]');
+    if (!editBtn) return 'Düzenle butonu yok';
+    editBtn.click();
+    await tick();
+
+    const c = w.document.querySelector('[name=c_turkce]');
+    if (!c) return 'Düzenleme formu açılmadı';
+    if (c.value !== '15') return 'Türkçe doğru ön dolu değil: ' + c.value;
+
+    const date = w.document.querySelector('[name=exam_date]');
+    if (!date || date.value !== '2026-11-20') return 'Tarih ön dolu değil: ' + (date && date.value);
+
+    const pub = w.document.querySelector('[name=publisher]');
+    if (!pub || pub.value !== 'Bilfen') return 'Yayın ön dolu değil: ' + (pub && pub.value);
+
+    c.value = '10';
+    c.dispatchEvent(new w.Event('input', { bubbles: true }));
+    w.document.querySelector('#exam-save').click();
+    await tick();
+
+    const calls = (w.supabase.__db.__calls || []).filter((x) => x.name === 'save_exam');
+    if (!calls.length) return 'save_exam çağrılmadı';
+    const args = calls[0].args;
+    if (args.p_exam_id !== 'e1') return 'p_exam_id gönderilmedi: ' + JSON.stringify(args.p_exam_id);
+    if (args.p_student !== 's1') return 'p_student hatalı: ' + args.p_student;
+    const row = args.p_results.find((r) => r.subject_code === 'turkce');
+    if (!row || row.correct !== 10) return 'güncellenen değer gitmedi: ' + JSON.stringify(row);
+    return true;
+  });
 
   ok &= await run('günlük soru: koç kayıt ekleyebilir', {
     page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'coach'
