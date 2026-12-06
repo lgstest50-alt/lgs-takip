@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>{site} · Öğrenci</title>
+  <meta name="theme-color" content="#4f46e5" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body data-page="student">
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">LGS</div>
+      <div>
+        <div class="brand-name" data-site-name>{site}</div>
+        <div class="brand-sub">Gelişim takibi</div>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <a href="panel.html"><span class="ico">←</span> Panele dön</a>
+      <div class="nav-label">Sekmeler</div>
+      <a href="#genel" data-tab-nav="genel"><span class="ico">📊</span> Genel</a>
+      <a href="#denemeler" data-tab-nav="denemeler"><span class="ico">📝</span> Denemeler</a>
+      <a href="#konular" data-tab-nav="konular"><span class="ico">📚</span> Konular</a>
+      <a href="#notlar" data-tab-nav="notlar"><span class="ico">💬</span> Notlar</a>
+      <a href="#hedef" data-tab-nav="hedef"><span class="ico">🎯</span> Hedef</a>
+      <div class="nav-label">Hesap</div>
+      <a href="#" data-signout><span class="ico">↩︎</span> Çıkış yap</a>
+    </nav>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <a class="btn btn-ghost btn-sm" href="panel.html">← Panel</a>
+      <h1 data-student-name>Öğrenci</h1>
+      <div class="spacer"></div>
+      <div class="user-chip">
+        <div class="avatar" data-user-initials>?</div>
+        <div class="user-meta">
+          <strong data-user-name>Kullanıcı</strong>
+          <span data-user-role>—</span>
+        </div>
+      </div>
+    </header>
+
+    <div data-setup-banner></div>
+
+    <div class="content">
+      <div class="tabs" id="tabs">
+        <button type="button" class="active" data-tab="genel">Genel</button>
+        <button type="button" data-tab="denemeler">Denemeler</button>
+        <button type="button" data-tab="konular">Konular</button>
+        <button type="button" data-tab="notlar">Notlar</button>
+        <button type="button" data-tab="hedef">Hedef</button>
+      </div>
+
+      <div id="detail-content"></div>
+    </div>
+  </div>
+</div>
+
+<nav class="bottomnav">
+  <a href="panel.html"><span class="ico">←</span> Panel</a>
+  <a href="#genel" data-tab-nav="genel" class="active"><span class="ico">📊</span> Genel</a>
+  <a href="#denemeler" data-tab-nav="denemeler"><span class="ico">📝</span> Deneme</a>
+  <a href="#konular" data-tab-nav="konular"><span class="ico">📚</span> Konu</a>
+  <a href="#" data-signout><span class="ico">↩︎</span> Çıkış</a>
+</nav>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+<script src="assets/config.js" defer></script>
+<script src="assets/core.js" defer></script>
+<script src="assets/charts.js" defer></script>
+<script src="assets/pdf.js" defer></script>
+<script src="assets/student.js" defer></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('service-worker.js').catch(function () {});
+    });
+  }
+</script>
+</body>
+</html>

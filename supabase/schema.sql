@@ -1,0 +1,769 @@
+-- ============================================================================
+--  LGS Gelişim Takip Sistemi — Supabase / PostgreSQL şeması
+--  Supabase Dashboard → SQL Editor → bu dosyanın tamamını yapıştır → Run
+--  Tekrar çalıştırılabilir (idempotent): tablolar IF NOT EXISTS,
+--  politikalar DROP IF EXISTS ile yeniden oluşturulur.
+--
+--  Roller: student | parent | teacher | coach | admin
+--  Kural: öğrenci ve veli SALT OKUNUR. Yazma yetkisi teacher/coach/admin'de.
+--  Yetkilendirme iki katmanda: (1) RLS politikaları, (2) kolon grant'ları.
+-- ============================================================================
+
+create extension if not exists pgcrypto;
+
+-- ---------------------------------------------------------------------------
+-- 0) Tipler
+-- ---------------------------------------------------------------------------
+do $$ begin
+  create type public.user_role as enum ('student', 'parent', 'teacher', 'coach', 'admin');
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  create type public.topic_status as enum ('not_started', 'in_progress', 'completed', 'needs_review');
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  create type public.note_audience as enum ('staff', 'student', 'parent', 'everyone');
+exception when duplicate_object then null; end $$;
+
+-- ---------------------------------------------------------------------------
+-- 1) Referans verisi: dersler
+--    weight  = LGS puan ağırlığı (Türkçe/Mat/Fen 4, diğerleri 1)
+--    Toplam ağırlıklı soru = 20*4 + 20*4 + 20*4 + 10 + 10 + 10 = 270
+-- ---------------------------------------------------------------------------
+create table if not exists public.subjects (
+  code           text primary key,
+  name           text not null,
+  question_count smallint not null check (question_count > 0),
+  weight         numeric(3,1) not null default 1 check (weight > 0),
+  sort_order     smallint not null default 0
+);
+
+insert into public.subjects (code, name, question_count, weight, sort_order) values
+  ('turkce',    'Türkçe',                              20, 4, 1),
+  ('matematik', 'Matematik',                           20, 4, 2),
+  ('fen',       'Fen Bilimleri',                       20, 4, 3),
+  ('inkilap',   'T.C. İnkılap Tarihi ve Atatürkçülük', 10, 1, 4),
+  ('din',       'Din Kültürü ve Ahlak Bilgisi',        10, 1, 5),
+  ('ingilizce', 'Yabancı Dil (İngilizce)',             10, 1, 6)
+on conflict (code) do update
+  set name = excluded.name,
+      question_count = excluded.question_count,
+      weight = excluded.weight,
+      sort_order = excluded.sort_order;
+
+-- ---------------------------------------------------------------------------
+-- 2) Referans verisi: 8. sınıf konuları
+-- ---------------------------------------------------------------------------
+create table if not exists public.topics (
+  id           serial primary key,
+  subject_code text not null references public.subjects(code) on delete cascade,
+  name         text not null,
+  sort_order   smallint not null default 0,
+  unique (subject_code, name)
+);
+
+insert into public.topics (subject_code, name, sort_order) values
+  ('turkce', 'Sözcükte Anlam', 1),
+  ('turkce', 'Cümlede Anlam', 2),
+  ('turkce', 'Paragraf', 3),
+  ('turkce', 'Fiilimsiler', 4),
+  ('turkce', 'Cümlenin Ögeleri', 5),
+  ('turkce', 'Fiil Çatısı', 6),
+  ('turkce', 'Cümle Çeşitleri', 7),
+  ('turkce', 'Anlatım Bozuklukları', 8),
+  ('turkce', 'Yazım Kuralları', 9),
+  ('turkce', 'Noktalama İşaretleri', 10),
+  ('turkce', 'Söz Sanatları', 11),
+  ('turkce', 'Metin Türleri', 12),
+  ('turkce', 'Deyim ve Atasözleri', 13),
+  ('turkce', 'Görsel ve Grafik Okuma', 14),
+
+  ('matematik', 'Çarpanlar ve Katlar (EBOB-EKOK)', 1),
+  ('matematik', 'Üslü İfadeler', 2),
+  ('matematik', 'Kareköklü İfadeler', 3),
+  ('matematik', 'Veri Analizi', 4),
+  ('matematik', 'Basit Olayların Olma Olasılığı', 5),
+  ('matematik', 'Cebirsel İfadeler ve Özdeşlikler', 6),
+  ('matematik', 'Doğrusal Denklemler', 7),
+  ('matematik', 'Eşitsizlikler', 8),
+  ('matematik', 'Üçgenler (Eşlik ve Benzerlik)', 9),
+  ('matematik', 'Dönüşüm Geometrisi', 10),
+  ('matematik', 'Geometrik Cisimler', 11),
+
+  ('fen', 'Mevsimler ve İklim', 1),
+  ('fen', 'DNA ve Genetik Kod', 2),
+  ('fen', 'Basınç', 3),
+  ('fen', 'Madde ve Endüstri', 4),
+  ('fen', 'Basit Makineler', 5),
+  ('fen', 'Enerji Dönüşümleri ve Çevre Bilimi', 6),
+  ('fen', 'Elektrik Yükleri ve Elektrik Enerjisi', 7),
+
+  ('inkilap', 'Bir Kahraman Doğuyor', 1),
+  ('inkilap', 'Millî Uyanış', 2),
+  ('inkilap', 'Millî Bir Destan: Ya İstiklal Ya Ölüm', 3),
+  ('inkilap', 'Atatürkçülük ve Çağdaşlaşan Türkiye', 4),
+  ('inkilap', 'Demokratikleşme Çabaları', 5),
+  ('inkilap', 'Atatürk Dönemi Türk Dış Politikası', 6),
+  ('inkilap', 'Atatürk''ün Ölümü Sonrası Türkiye', 7),
+
+  ('din', 'Kader ve Kaza', 1),
+  ('din', 'Zekât, Sadaka ve Hac', 2),
+  ('din', 'Din ve Hayat', 3),
+  ('din', 'Hz. Muhammed''in Örnekliği', 4),
+  ('din', 'Kur''an-ı Kerim ve Özellikleri', 5),
+
+  ('ingilizce', 'Friendship', 1),
+  ('ingilizce', 'Teen Life', 2),
+  ('ingilizce', 'In the Kitchen', 3),
+  ('ingilizce', 'On the Phone', 4),
+  ('ingilizce', 'The Internet', 5),
+  ('ingilizce', 'Adventures', 6),
+  ('ingilizce', 'Tourism', 7),
+  ('ingilizce', 'Chores', 8),
+  ('ingilizce', 'Science', 9),
+  ('ingilizce', 'Natural Forces', 10)
+on conflict (subject_code, name) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- 3) Profiller (auth.users'a 1-1)
+-- ---------------------------------------------------------------------------
+create table if not exists public.profiles (
+  id         uuid primary key references auth.users(id) on delete cascade,
+  role       public.user_role not null default 'student',
+  full_name  text not null default '',
+  phone      text,
+  avatar_url text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------------
+-- 4) Öğrenciler
+--    profile_id        → öğrencinin kendi hesabı (opsiyonel)
+--    parent_profile_id → velinin hesabı
+--    coach_profile_id  → koç/öğretmenin hesabı (veri girişi yetkisi)
+-- ---------------------------------------------------------------------------
+create table if not exists public.students (
+  id                 uuid primary key default gen_random_uuid(),
+  full_name          text not null,
+  school             text,
+  grade              smallint not null default 8 check (grade between 5 and 12),
+  target_school      text,
+  profile_id         uuid unique references public.profiles(id) on delete set null,
+  parent_profile_id  uuid references public.profiles(id) on delete set null,
+  coach_profile_id   uuid references public.profiles(id) on delete set null,
+  parent_invite_code text not null unique default upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6)),
+  student_invite_code text not null unique default upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6)),
+  exam_year          smallint,
+  is_active          boolean not null default true,
+  created_by         uuid default auth.uid() references public.profiles(id) on delete set null,
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------------
+-- 5) Deneme sınavları + ders bazlı sonuçlar
+--    LGS'de 3 yanlış 1 doğruyu götürür:  net = doğru - yanlış/3
+--    (Önceki tasarımdaki /4 formülü LGS için yanlıştı, düzeltildi.)
+-- ---------------------------------------------------------------------------
+create table if not exists public.exams (
+  id              uuid primary key default gen_random_uuid(),
+  student_id      uuid not null references public.students(id) on delete cascade,
+  exam_date       date not null default current_date,
+  publisher       text,
+  exam_type       text not null default 'deneme'
+                  check (exam_type in ('deneme', 'bursluluk', 'tarama', 'diger')),
+  name            text,
+  total_net       numeric(6,2) not null default 0,
+  weighted_net    numeric(7,2) not null default 0,
+  estimated_score numeric(6,2) not null default 0,
+  notes           text,
+  created_by      uuid default auth.uid() references public.profiles(id) on delete set null,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+
+create table if not exists public.exam_results (
+  exam_id      uuid not null references public.exams(id) on delete cascade,
+  subject_code text not null references public.subjects(code) on delete cascade,
+  correct      smallint not null default 0 check (correct >= 0),
+  wrong        smallint not null default 0 check (wrong >= 0),
+  blank        smallint not null default 0 check (blank >= 0),
+  net          numeric(5,2) generated always as (((correct - wrong / 3.0))::numeric(5,2)) stored,
+  primary key (exam_id, subject_code)
+);
+
+-- ---------------------------------------------------------------------------
+-- 6) Konu takibi
+-- ---------------------------------------------------------------------------
+create table if not exists public.student_topics (
+  student_id uuid not null references public.students(id) on delete cascade,
+  topic_id   integer not null references public.topics(id) on delete cascade,
+  status     public.topic_status not null default 'not_started',
+  updated_at timestamptz not null default now(),
+  primary key (student_id, topic_id)
+);
+
+-- ---------------------------------------------------------------------------
+-- 7) Günlük soru çözümü kaydı
+-- ---------------------------------------------------------------------------
+create table if not exists public.study_logs (
+  id             uuid primary key default gen_random_uuid(),
+  student_id     uuid not null references public.students(id) on delete cascade,
+  log_date       date not null default current_date,
+  question_count integer not null default 0 check (question_count >= 0),
+  study_minutes  integer not null default 0 check (study_minutes >= 0),
+  note           text,
+  created_by     uuid default auth.uid() references public.profiles(id) on delete set null,
+  created_at     timestamptz not null default now(),
+  unique (student_id, log_date)
+);
+
+-- ---------------------------------------------------------------------------
+-- 8) Notlar (görünürlük kapsamlı)
+-- ---------------------------------------------------------------------------
+create table if not exists public.notes (
+  id         uuid primary key default gen_random_uuid(),
+  student_id uuid not null references public.students(id) on delete cascade,
+  author_id  uuid default auth.uid() references public.profiles(id) on delete set null,
+  audience   public.note_audience not null default 'staff',
+  content    text not null check (length(trim(content)) > 0),
+  created_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------------
+-- 9) Hedefler (öğrenci başına tek aktif hedef)
+-- ---------------------------------------------------------------------------
+create table if not exists public.goals (
+  id            uuid primary key default gen_random_uuid(),
+  student_id    uuid not null references public.students(id) on delete cascade,
+  target_net    numeric(6,2),
+  target_score  numeric(6,2) check (target_score between 100 and 500),
+  target_school text,
+  deadline      date,
+  is_active     boolean not null default true,
+  created_by    uuid default auth.uid() references public.profiles(id) on delete set null,
+  created_at    timestamptz not null default now()
+);
+
+create unique index if not exists goals_one_active_per_student
+  on public.goals (student_id) where is_active;
+
+-- ---------------------------------------------------------------------------
+-- 10) İndeksler
+-- ---------------------------------------------------------------------------
+create index if not exists exams_student_date_idx on public.exams (student_id, exam_date desc);
+create index if not exists exam_results_exam_idx on public.exam_results (exam_id);
+create index if not exists student_topics_student_idx on public.student_topics (student_id);
+create index if not exists notes_student_idx on public.notes (student_id, created_at desc);
+create index if not exists study_logs_student_idx on public.study_logs (student_id, log_date desc);
+create index if not exists students_coach_idx on public.students (coach_profile_id);
+create index if not exists students_parent_idx on public.students (parent_profile_id);
+create index if not exists students_profile_idx on public.students (profile_id);
+
+-- ---------------------------------------------------------------------------
+-- 11) Yardımcı fonksiyonlar
+--     Hepsi SECURITY DEFINER: RLS'i atlayarak politika içinde güvenli okuma yapar.
+--     search_path sabitlenir (fonksiyon enjeksiyonuna karşı).
+-- ---------------------------------------------------------------------------
+create or replace function public.my_role() returns public.user_role
+language sql stable security definer set search_path = public, pg_temp as $$
+  select p.role from public.profiles p where p.id = auth.uid();
+$$;
+
+create or replace function public.is_staff() returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (
+    select 1 from public.profiles p
+     where p.id = auth.uid() and p.role in ('teacher', 'coach', 'admin')
+  );
+$$;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin');
+$$;
+
+create or replace function public.can_view_student(s_id uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (
+    select 1 from public.students s
+     where s.id = s_id
+       and (s.profile_id = auth.uid()
+            or s.parent_profile_id = auth.uid()
+            or s.coach_profile_id = auth.uid()
+            or public.is_admin())
+  ) or public.is_staff();
+$$;
+
+create or replace function public.can_edit_student(s_id uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (
+    select 1 from public.students s
+     where s.id = s_id
+       and (s.coach_profile_id = auth.uid() or public.is_admin())
+  );
+$$;
+
+-- Öğrenci/velinin iletişimde olduğu kişilerin profil id'leri
+create or replace function public.related_profile_ids() returns setof uuid
+language sql stable security definer set search_path = public, pg_temp as $$
+  select s.coach_profile_id from public.students s
+   where (s.profile_id = auth.uid() or s.parent_profile_id = auth.uid())
+     and s.coach_profile_id is not null
+  union
+  select s.profile_id from public.students s
+   where (s.parent_profile_id = auth.uid() or s.coach_profile_id = auth.uid())
+     and s.profile_id is not null
+  union
+  select s.parent_profile_id from public.students s
+   where (s.profile_id = auth.uid() or s.coach_profile_id = auth.uid())
+     and s.parent_profile_id is not null;
+$$;
+
+create or replace function public.touch_updated_at() returns trigger
+language plpgsql as $$
+begin
+  new.updated_at = now();
+  return new;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- 12) Deneme toplamlarını otomatik hesapla
+--     total_net      = Σ net
+--     weighted_net   = Σ net × ağırlık
+--     estimated_score= 100 + 400 × (weighted_net / 270)   (tahmini, 100-500)
+-- ---------------------------------------------------------------------------
+create or replace function public.recalc_exam_totals() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_exam uuid := coalesce(new.exam_id, old.exam_id);
+  v_total numeric(6,2);
+  v_weighted numeric(7,2);
+begin
+  select coalesce(sum(r.net), 0), coalesce(sum(r.net * s.weight), 0)
+    into v_total, v_weighted
+    from public.exam_results r
+    join public.subjects s on s.code = r.subject_code
+   where r.exam_id = v_exam;
+
+  update public.exams e
+     set total_net = v_total,
+         weighted_net = v_weighted,
+         estimated_score = round(100 + 400 * (greatest(v_weighted, 0) / 270.0), 2)
+   where e.id = v_exam;
+
+  return null;
+end $$;
+
+drop trigger if exists exam_results_recalc on public.exam_results;
+create trigger exam_results_recalc
+  after insert or update or delete on public.exam_results
+  for each row execute function public.recalc_exam_totals();
+
+drop trigger if exists students_touch on public.students;
+create trigger students_touch before update on public.students
+  for each row execute function public.touch_updated_at();
+
+drop trigger if exists profiles_touch on public.profiles;
+create trigger profiles_touch before update on public.profiles
+  for each row execute function public.touch_updated_at();
+
+drop trigger if exists exams_touch on public.exams;
+create trigger exams_touch before update on public.exams
+  for each row execute function public.touch_updated_at();
+
+-- ---------------------------------------------------------------------------
+-- 13) Yeni kullanıcı → profil
+--     GÜVENLİK: kayıt sırasında istemciden gelen role alanına GÜVENİLMEZ.
+--     Yalnızca 'student' veya 'parent' kabul edilir; teacher/coach/admin
+--     rolleri yalnızca yönetici tarafından verilebilir (SQL veya admin paneli).
+-- ---------------------------------------------------------------------------
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_role public.user_role;
+begin
+  v_role := case
+    when new.raw_user_meta_data->>'role' = 'parent' then 'parent'::public.user_role
+    when new.raw_user_meta_data->>'role' = 'student' then 'student'::public.user_role
+    else 'student'::public.user_role
+  end;
+
+  insert into public.profiles (id, role, full_name)
+  values (new.id, v_role, coalesce(new.raw_user_meta_data->>'full_name', ''))
+  on conflict (id) do nothing;
+
+  return new;
+end $$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ---------------------------------------------------------------------------
+-- 14) Davet kodu ile bağlanma (RPC)
+--     Veli kodu girer → students.parent_profile_id = auth.uid()
+--     Öğrenci kodu girer → students.profile_id = auth.uid()
+-- ---------------------------------------------------------------------------
+create or replace function public.link_parent_by_code(p_code text) returns uuid
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_id uuid;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+
+  update public.students s
+     set parent_profile_id = auth.uid()
+   where s.parent_invite_code = upper(trim(p_code))
+     and s.parent_profile_id is null
+     and s.is_active
+  returning s.id into v_id;
+
+  if v_id is null then raise exception 'invalid_code'; end if;
+  return v_id;
+end $$;
+
+create or replace function public.link_student_by_code(p_code text) returns uuid
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_id uuid;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+
+  update public.students s
+     set profile_id = auth.uid()
+   where s.student_invite_code = upper(trim(p_code))
+     and s.profile_id is null
+     and s.is_active
+  returning s.id into v_id;
+
+  if v_id is null then raise exception 'invalid_code'; end if;
+  return v_id;
+end $$;
+
+grant execute on function public.link_parent_by_code(text) to authenticated;
+grant execute on function public.link_student_by_code(text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 14b) Denemeyi tek işlemde kaydet (exam + ders sonuçları atomik)
+--      İstemci PostgREST üzerinden çok adımlı yazma yapamadığı için RPC.
+-- ---------------------------------------------------------------------------
+create or replace function public.save_exam(
+  p_student   uuid,
+  p_exam_date date,
+  p_publisher text,
+  p_exam_type text,
+  p_name      text,
+  p_notes     text,
+  p_results   jsonb
+) returns uuid
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_id uuid;
+begin
+  if not public.can_edit_student(p_student) then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+
+  if coalesce(p_exam_type, 'deneme') not in ('deneme', 'bursluluk', 'tarama', 'diger') then
+    raise exception 'invalid_exam_type' using errcode = '22023';
+  end if;
+
+  insert into public.exams (student_id, exam_date, publisher, exam_type, name, notes, created_by)
+  values (
+    p_student,
+    coalesce(p_exam_date, current_date),
+    nullif(trim(coalesce(p_publisher, '')), ''),
+    coalesce(p_exam_type, 'deneme'),
+    nullif(trim(coalesce(p_name, '')), ''),
+    nullif(trim(coalesce(p_notes, '')), ''),
+    auth.uid()
+  )
+  returning id into v_id;
+
+  insert into public.exam_results (exam_id, subject_code, correct, wrong, blank)
+  select
+    v_id,
+    r->>'subject_code',
+    coalesce(nullif(r->>'correct', '')::smallint, 0),
+    coalesce(nullif(r->>'wrong', '')::smallint, 0),
+    coalesce(nullif(r->>'blank', '')::smallint, 0)
+  from jsonb_array_elements(coalesce(p_results, '[]'::jsonb)) r
+  where r->>'subject_code' is not null;
+
+  if exists (
+    select 1
+      from public.exam_results r
+      join public.subjects s on s.code = r.subject_code
+     where r.exam_id = v_id
+       and (r.correct + r.wrong + r.blank) > s.question_count
+  ) then
+    raise exception 'too_many_questions' using errcode = '22023';
+  end if;
+
+  return v_id;
+end $$;
+
+grant execute on function public.save_exam(uuid, date, text, text, text, text, jsonb) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 15) RLS — satır düzeyi güvenlik
+-- ---------------------------------------------------------------------------
+alter table public.profiles       enable row level security;
+alter table public.students       enable row level security;
+alter table public.subjects       enable row level security;
+alter table public.topics         enable row level security;
+alter table public.exams          enable row level security;
+alter table public.exam_results   enable row level security;
+alter table public.student_topics enable row level security;
+alter table public.study_logs     enable row level security;
+alter table public.notes          enable row level security;
+alter table public.goals          enable row level security;
+
+-- profiles ------------------------------------------------------------------
+drop policy if exists profiles_select on public.profiles;
+create policy profiles_select on public.profiles
+  for select to authenticated
+  using (
+    id = auth.uid()
+    or public.is_staff()
+    or id in (select public.related_profile_ids())
+  );
+
+-- Tetikleyici çalışmadıysa kullanıcı kendi profilini oluşturabilir;
+-- yalnızca student/parent rolüyle (yetki yükseltme engeli).
+drop policy if exists profiles_insert_self on public.profiles;
+create policy profiles_insert_self on public.profiles
+  for insert to authenticated
+  with check (id = auth.uid() and role in ('student', 'parent'));
+
+drop policy if exists profiles_update_own on public.profiles;
+create policy profiles_update_own on public.profiles
+  for update to authenticated
+  using (id = auth.uid())
+  with check (id = auth.uid() and role = public.my_role());
+
+-- students ------------------------------------------------------------------
+drop policy if exists students_select on public.students;
+create policy students_select on public.students
+  for select to authenticated
+  using (public.can_view_student(id));
+
+drop policy if exists students_insert on public.students;
+create policy students_insert on public.students
+  for insert to authenticated
+  with check (
+    public.is_admin()
+    or (public.is_staff() and coach_profile_id = auth.uid())
+  );
+
+drop policy if exists students_update on public.students;
+create policy students_update on public.students
+  for update to authenticated
+  using (public.can_edit_student(id))
+  with check (public.is_admin() or coach_profile_id = auth.uid());
+
+drop policy if exists students_delete on public.students;
+create policy students_delete on public.students
+  for delete to authenticated
+  using (public.is_admin());
+
+-- referans tablolar: herkes okur, kimse yazmaz ------------------------------
+drop policy if exists subjects_select on public.subjects;
+create policy subjects_select on public.subjects
+  for select to authenticated using (true);
+
+drop policy if exists topics_select on public.topics;
+create policy topics_select on public.topics
+  for select to authenticated using (true);
+
+-- exams ---------------------------------------------------------------------
+drop policy if exists exams_select on public.exams;
+create policy exams_select on public.exams
+  for select to authenticated
+  using (public.can_view_student(student_id));
+
+drop policy if exists exams_write on public.exams;
+create policy exams_write on public.exams
+  for insert to authenticated
+  with check (public.can_edit_student(student_id));
+
+drop policy if exists exams_update on public.exams;
+create policy exams_update on public.exams
+  for update to authenticated
+  using (public.can_edit_student(student_id))
+  with check (public.can_edit_student(student_id));
+
+drop policy if exists exams_delete on public.exams;
+create policy exams_delete on public.exams
+  for delete to authenticated
+  using (public.can_edit_student(student_id));
+
+-- exam_results --------------------------------------------------------------
+drop policy if exists exam_results_select on public.exam_results;
+create policy exam_results_select on public.exam_results
+  for select to authenticated
+  using (exists (
+    select 1 from public.exams e
+     where e.id = exam_results.exam_id and public.can_view_student(e.student_id)
+  ));
+
+drop policy if exists exam_results_insert on public.exam_results;
+create policy exam_results_insert on public.exam_results
+  for insert to authenticated
+  with check (exists (
+    select 1 from public.exams e
+     where e.id = exam_results.exam_id and public.can_edit_student(e.student_id)
+  ));
+
+drop policy if exists exam_results_update on public.exam_results;
+create policy exam_results_update on public.exam_results
+  for update to authenticated
+  using (exists (
+    select 1 from public.exams e
+     where e.id = exam_results.exam_id and public.can_edit_student(e.student_id)
+  ))
+  with check (exists (
+    select 1 from public.exams e
+     where e.id = exam_results.exam_id and public.can_edit_student(e.student_id)
+  ));
+
+drop policy if exists exam_results_delete on public.exam_results;
+create policy exam_results_delete on public.exam_results
+  for delete to authenticated
+  using (exists (
+    select 1 from public.exams e
+     where e.id = exam_results.exam_id and public.can_edit_student(e.student_id)
+  ));
+
+-- student_topics ------------------------------------------------------------
+drop policy if exists student_topics_select on public.student_topics;
+create policy student_topics_select on public.student_topics
+  for select to authenticated
+  using (public.can_view_student(student_id));
+
+drop policy if exists student_topics_write on public.student_topics;
+create policy student_topics_write on public.student_topics
+  for insert to authenticated
+  with check (public.can_edit_student(student_id));
+
+drop policy if exists student_topics_update on public.student_topics;
+create policy student_topics_update on public.student_topics
+  for update to authenticated
+  using (public.can_edit_student(student_id))
+  with check (public.can_edit_student(student_id));
+
+drop policy if exists student_topics_delete on public.student_topics;
+create policy student_topics_delete on public.student_topics
+  for delete to authenticated
+  using (public.can_edit_student(student_id));
+
+-- study_logs ----------------------------------------------------------------
+drop policy if exists study_logs_select on public.study_logs;
+create policy study_logs_select on public.study_logs
+  for select to authenticated
+  using (public.can_view_student(student_id));
+
+drop policy if exists study_logs_write on public.study_logs;
+create policy study_logs_write on public.study_logs
+  for insert to authenticated
+  with check (public.can_edit_student(student_id));
+
+drop policy if exists study_logs_update on public.study_logs;
+create policy study_logs_update on public.study_logs
+  for update to authenticated
+  using (public.can_edit_student(student_id))
+  with check (public.can_edit_student(student_id));
+
+drop policy if exists study_logs_delete on public.study_logs;
+create policy study_logs_delete on public.study_logs
+  for delete to authenticated
+  using (public.can_edit_student(student_id));
+
+-- notes ---------------------------------------------------------------------
+drop policy if exists notes_select on public.notes;
+create policy notes_select on public.notes
+  for select to authenticated
+  using (
+    public.can_view_student(student_id)
+    and (
+      public.is_staff()
+      or (
+        audience in ('student', 'everyone')
+        and exists (select 1 from public.students s
+                     where s.id = notes.student_id and s.profile_id = auth.uid())
+      )
+      or (
+        audience in ('parent', 'everyone')
+        and exists (select 1 from public.students s
+                     where s.id = notes.student_id and s.parent_profile_id = auth.uid())
+      )
+    )
+  );
+
+drop policy if exists notes_insert on public.notes;
+create policy notes_insert on public.notes
+  for insert to authenticated
+  with check (public.can_edit_student(student_id) and author_id = auth.uid());
+
+drop policy if exists notes_delete on public.notes;
+create policy notes_delete on public.notes
+  for delete to authenticated
+  using (public.can_edit_student(student_id));
+
+-- goals ---------------------------------------------------------------------
+drop policy if exists goals_select on public.goals;
+create policy goals_select on public.goals
+  for select to authenticated
+  using (public.can_view_student(student_id));
+
+drop policy if exists goals_insert on public.goals;
+create policy goals_insert on public.goals
+  for insert to authenticated
+  with check (public.can_edit_student(student_id));
+
+drop policy if exists goals_update on public.goals;
+create policy goals_update on public.goals
+  for update to authenticated
+  using (public.can_edit_student(student_id))
+  with check (public.can_edit_student(student_id));
+
+drop policy if exists goals_delete on public.goals;
+create policy goals_delete on public.goals
+  for delete to authenticated
+  using (public.can_edit_student(student_id));
+
+-- ---------------------------------------------------------------------------
+-- 16) Grant'lar
+--     RLS tek başına yetmez: tablo/kolon yetkileri de daraltılır.
+--     anon rolüne hiçbir tablo yetkisi verilmez.
+-- ---------------------------------------------------------------------------
+grant usage on schema public to authenticated;
+
+grant select, insert, update, delete on
+  public.students, public.exams, public.exam_results, public.student_topics,
+  public.study_logs, public.notes, public.goals
+  to authenticated;
+
+grant select on public.subjects, public.topics to authenticated;
+grant select, insert, update, delete on public.profiles to authenticated;
+
+-- profiles: rol sütunu istemciden DEĞİŞTİRİLEMEZ (yetki yükseltme koruması)
+revoke update on public.profiles from authenticated;
+grant update (full_name, phone, avatar_url) on public.profiles to authenticated;
+
+revoke all on public.subjects, public.topics from anon;
+revoke all on public.profiles, public.students, public.exams, public.exam_results,
+  public.student_topics, public.study_logs, public.notes, public.goals from anon;
+
+-- topics id sequence (yalnızca seed için gerekli, istemci kullanmaz)
+revoke all on sequence public.topics_id_seq from authenticated, anon;
+
+-- ---------------------------------------------------------------------------
+-- 17) Doğrulama (kurulum sonrası kontrol)
+-- ---------------------------------------------------------------------------
+-- select public.is_staff();                -- giriş yapmış kullanıcı için
+-- select count(*) from public.subjects;    -- 6 beklenir
+-- select count(*) from public.topics;      -- 54 beklenir
+-- select tablename, rowsecurity from pg_tables where schemaname='public';

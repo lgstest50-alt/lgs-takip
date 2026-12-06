@@ -1,0 +1,214 @@
+# Kurulum — Supabase + Vercel
+
+Toplam süre: ~15 dakika. Sırayı bozmayın; 3. adım (Auth) atlanırsa giriş çalışmaz.
+
+---
+
+## 0) Ön koşullar
+
+- Supabase hesabı (ücretsiz plan yeterli)
+- Vercel hesabı
+- Bu klasör bilgisayarınızda
+
+---
+
+## 1) Supabase projesini oluşturun
+
+1. [supabase.com/dashboard](https://supabase.com/dashboard) → **New project**
+2. **Name:** `lgs-takip`
+3. **Database Password:** güçlü bir şifre — kaydedin (kaybederseniz sıfırlanır)
+4. **Region:** `Europe (Frankfurt)` — Türkiye'den en düşük gecikme
+5. **Create new project** → ~2 dakika kurulumu bekleyin
+
+---
+
+## 2) Veritabanı şemasını çalıştırın
+
+1. Sol menü → **SQL Editor** → **New query**
+2. `supabase/schema.sql` dosyasının **tamamını** kopyalayıp yapıştırın
+3. **Run** (Ctrl/Cmd + Enter)
+
+**Başarılıysa** `Success. No rows returned` görürsünüz.
+
+Doğrulama — aynı editörde çalıştırın:
+
+```sql
+select count(*) as ders_sayisi from public.subjects;   -- 6
+select count(*) as konu_sayisi from public.topics;     -- 54
+select tablename, rowsecurity
+  from pg_tables where schemaname = 'public' order by 1; -- hepsi true
+```
+
+> Şema tekrar çalıştırılabilir. Tablolar `IF NOT EXISTS`, politikalar
+> `DROP POLICY IF EXISTS` ile yeniden oluşturulur; veriniz silinmez.
+
+---
+
+## 3) Auth ayarları (atlanmamalı)
+
+### 3.1 E-posta sağlayıcısı
+
+**Authentication → Sign In / Providers → Email**
+
+- **Enable Email provider:** açık
+- **Confirm email:** MVP için **kapatın** (kayıt sonrası doğrudan giriş).
+  Kurumsal kullanımda açık bırakın; o zaman kullanıcı e-postasındaki bağlantıya tıklamalıdır.
+
+### 3.2 URL yapılandırması
+
+**Authentication → URL Configuration**
+
+- **Site URL:** `https://SIZIN-SITENIZ.vercel.app` (deploy sonrası güncelleyin)
+- **Redirect URLs:** `https://SIZIN-SITENIZ.vercel.app/**`
+
+Yerelde test edecekseniz ayrıca ekleyin: `http://localhost:5173/**`
+
+---
+
+## 4) Anahtarları bağlayın
+
+**Project Settings → API**
+
+| Alan | Nereye |
+|---|---|
+| **Project URL** | `assets/config.js` → `SUPABASE_URL` |
+| **anon public** key | `assets/config.js` → `SUPABASE_ANON_KEY` |
+
+```js
+window.LGS_CONFIG = {
+  SUPABASE_URL: 'https://abcdefghijkl.supabase.co',
+  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9....',
+  ...
+};
+```
+
+> **anon key herkese açıktır** — tarayıcıya inmek üzere tasarlanmıştır, sorun değil.
+> Buradaki güvenliği **RLS** sağlar (şemada kurulu).
+>
+> **`service_role` key'i asla bu dosyaya, GitHub'a veya sohbete koymayın.**
+> O anahtar tüm RLS'i atlar.
+
+---
+
+## 5) İlk eğitimci (koç) hesabını oluşturun
+
+Öğretmen/koç hesapları kendi kendine kayıt olamaz — güvenlik gereği.
+
+1. Sitede **Hesap oluştur** → bir hesap açın (rol: Öğrenci, sorun değil)
+2. **SQL Editor**'de:
+
+```sql
+update public.profiles
+   set role = 'coach',                       -- 'teacher' veya 'coach'
+       full_name = 'Adınız Soyadınız'
+ where id = (select id from auth.users where email = 'siz@ornek.com');
+```
+
+3. Siteden **çıkış yapıp yeniden giriş yapın** (JWT rolü yenilenmeli)
+4. Panelde artık **“+ Öğrenci ekle”** görünür
+
+`admin` rolü (kullanıcı yönetimi) için aynı komutla `role = 'admin'`.
+
+---
+
+## 6) İlk akış testi
+
+1. Koç hesabıyla → **+ Öğrenci ekle** → ad, okul, hedef lise
+2. Açılan penceredeki **veli kodu** ve **öğrenci kodunu** not edin
+3. Öğrenciye **deneme girme**:
+   - Öğrenci satırından detay → **Denemeler** → **+ Yeni deneme**
+   - Ders ders doğru/yanlış/boş girin; net otomatik hesaplanır (yanlış ÷ 3)
+   - **Kaydet** → kartlar ve grafikler güncellenir
+4. **Konular** sekmesinden birkaç konuyu "Tekrar gerekli" işaretleyin
+5. Gizli pencerede **veli hesabı** açın → veli kodunu girin → sadece okuma görün
+
+---
+
+## 7) Vercel'e deploy
+
+### Yol A — CLI (hızlı)
+
+```bash
+cd lgs-takip
+vercel              # ilk seferde tarayıcıdan giriş ister
+# Sorular: scope → proje adı "lgs-takip" → framework "Other" → build komutu boş
+vercel --prod
+```
+
+> `vercel` CLI bu makinede zaten kurulu (`/opt/homebrew/bin/vercel`).
+> `npx vercel` kullanmayın: `~/.npm` önbelleğinde root sahipli dosyalar var,
+> `npx` EPERM hatası verebilir.
+
+### Yol B — Dashboard
+
+1. [vercel.com/new](https://vercel.com/new) → **Import** (GitHub reposu) veya **Deploy** (klasör yükle)
+2. **Framework Preset:** Other
+3. **Build Command:** boş bırakın — **Output Directory:** `.`
+4. **Deploy**
+
+Deploy sonrası:
+
+- Supabase → **Authentication → URL Configuration → Site URL** alanına Vercel adresinizi yazın
+- `assets/config.js` değiştiyse yeniden deploy edin (`npx vercel --prod`)
+
+---
+
+## 8) Telefona "uygulama" olarak ekleme (PWA)
+
+- **Android / Chrome:** siteyi açın → ⋮ → **Ana ekrana ekle**
+- **iPhone / Safari:** Paylaş → **Ana Ekrana Ekle**
+
+Uygulama tam ekran açılır, alt menü çıkar, çevrimdışıyken son görüntülenen kabuk açılır
+(veriler çevrimdışı gelmez; Supabase bağlantısı gerekir).
+
+---
+
+## 9) Güvenlik doğrulaması (yayına almadan önce)
+
+Supabase SQL Editor'de:
+
+```sql
+-- Öğrenci rolündeki bir kullanıcı için deneme: (id'yi kendi kullanıcınızla değiştirin)
+-- Yanıt boş dönmelidir:
+select * from public.students where id not in (
+  select id from public.students where profile_id = '<ogrenci-uuid>'
+);
+
+-- service_role ve anon:
+select grantee, table_name, privilege_type
+  from information_schema.role_table_grants
+ where table_schema = 'public' and grantee = 'anon';
+-- hiç satır dönmemeli (anon'un tablo yetkisi yok)
+```
+
+Uygulama içinden:
+
+- Öğrenci hesabıyla giriş → başka bir öğrencinin `student-detail.html?id=...` adresine gitmeyi deneyin → "Öğrenci bulunamadı" görmelisiniz (RLS engeli)
+- Öğrenci hesabıyla deneme eklemeyi deneyin → buton görünmez; API'den zorlanırsa RLS reddeder
+
+---
+
+## 10) Sorun giderme
+
+| Belirti | Neden / Çözüm |
+|---|---|
+| "Yapılandırma tamamlanmadı" bandı | `assets/config.js` hâlâ `YOUR-PROJECT` içeriyor |
+| Giriş sonrası panel boş | SQL şeması çalıştırılmamış ya da Auth URL ayarı eksik |
+| `new row violates row-level security policy` | Kullanıcının rolü yanlış; 5. adımı uygulayın |
+| `permission denied for table` | Şema yarıda kalmış; `schema.sql`'i tümüyle yeniden çalıştırın |
+| PDF yüklenince "metin katmanı yok" | Taranmış PDF; OCR bu sürümde yok — elle girin |
+| Grafikler görünmüyor | Tarayıcı konsolunda CDN engeli var mı bakın (jsDelivr) |
+| Deploy sonrası beyaz sayfa | Vercel'de Output Directory `.` olmalı; `vercel.json` kökte olmalı |
+| `npm` komutları `EPERM ... ~/.npm/_cacache` veriyor | Önbellek root sahipli: `sudo chown -R $(id -u):$(id -g) ~/.npm` ya da `--cache /tmp/npm-cache` ekleyin |
+| `npm test` "Cannot find module 'jsdom'" | Testler için `npm install` gerekir (canlı site için gerekmez) |
+
+---
+
+## Yerel geliştirme
+
+```bash
+cd lgs-takip
+npm run dev        # http://localhost:5173
+```
+
+`file://` ile açmayın — Supabase auth ve service worker çalışmaz.

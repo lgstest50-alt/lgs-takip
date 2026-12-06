@@ -1,0 +1,8 @@
+node_modules
+tests
+docs
+.git
+.github
+*.md
+.DS_Store
+package-lock.json

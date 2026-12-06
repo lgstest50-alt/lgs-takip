@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>{site} · Panel</title>
+  <meta name="theme-color" content="#4f46e5" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body data-page="panel">
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">LGS</div>
+      <div>
+        <div class="brand-name" data-site-name>{site}</div>
+        <div class="brand-sub">Gelişim takibi</div>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <a href="panel.html" class="active"><span class="ico">📊</span> Panel</a>
+      <a href="#ogrenciler" data-staff-only hidden><span class="ico">👥</span> Öğrenciler</a>
+      <div class="nav-label">Hesap</div>
+      <a href="#" data-signout><span class="ico">↩︎</span> Çıkış yap</a>
+    </nav>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <h1>Panel</h1>
+      <div class="spacer"></div>
+      <div class="user-chip">
+        <div class="avatar" data-user-initials>?</div>
+        <div class="user-meta">
+          <strong data-user-name>Kullanıcı</strong>
+          <span data-user-role>—</span>
+        </div>
+      </div>
+    </header>
+
+    <div data-setup-banner></div>
+
+    <div class="content" id="panel-content"></div>
+  </div>
+</div>
+
+<nav class="bottomnav">
+  <a href="panel.html" class="active"><span class="ico">📊</span> Panel</a>
+  <a href="#ogrenciler" data-staff-only hidden><span class="ico">👥</span> Öğrenciler</a>
+  <a href="#" data-signout><span class="ico">↩︎</span> Çıkış</a>
+</nav>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+<script src="assets/config.js" defer></script>
+<script src="assets/core.js" defer></script>
+<script src="assets/charts.js" defer></script>
+<script src="assets/panel.js" defer></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('service-worker.js').catch(function () {});
+    });
+  }
+</script>
+</body>
+</html>

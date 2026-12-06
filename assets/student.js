@@ -1,0 +1,648 @@
+/* ==========================================================================
+   LGS Gelişim Takip — öğrenci detay sayfası
+   Sekmeler: Genel · Denemeler · Konular · Notlar · Hedef
+   Öğrenci/veli salt okunur; öğretmen/koç yazabilir (RLS + UI).
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  var L = window.LGS;
+  var h = L.h;
+
+  var studentId = new URLSearchParams(location.search).get('id');
+  var me = null;
+  var student = null;
+  var ref = null;
+  var exams = [];
+  var topicState = {};
+  var notes = [];
+  var goal = null;
+  var logs = [];
+  var currentTab = 'genel';
+
+  var content = h.$('#detail-content');
+  var tabsEl = h.$('#tabs');
+
+  boot();
+
+  async function boot() {
+    if (!L.configured) {
+      L.setupBanner();
+      content.innerHTML = '<div class="card"><div class="empty"><div class="big">🔧</div>' +
+        '<h2>Yapılandırma bekleniyor</h2><p><code>assets/config.js</code> dosyasını doldurun.</p></div></div>';
+      return;
+    }
+    if (!studentId) {
+      location.replace('panel.html');
+      return;
+    }
+
+    try {
+      me = await L.auth.require('index.html');
+    } catch (err) {
+      content.innerHTML = '<div class="card"><div class="form-error">' + h.esc(L.humanError(err)) + '</div></div>';
+      return;
+    }
+    if (!me) return;
+
+    paintIdentity();
+    await loadAll();
+    bindTabs();
+
+    var hash = (location.hash || '').replace('#', '');
+    renderTab(['genel', 'denemeler', 'konular', 'notlar', 'hedef'].indexOf(hash) >= 0 ? hash : 'genel');
+  }
+
+  function paintIdentity() {
+    h.$$('[data-user-name]').forEach(function (n) { n.textContent = me.full_name || me.email || 'Kullanıcı'; });
+    h.$$('[data-user-role]').forEach(function (n) { n.textContent = h.roleLabel(me.role); });
+    h.$$('[data-user-initials]').forEach(function (n) { n.textContent = h.initials(me.full_name || me.email); });
+    h.$$('[data-staff-only]').forEach(function (n) { n.hidden = !h.isStaff(me.role); });
+    var out = h.$('[data-signout]');
+    if (out) out.addEventListener('click', function () { L.auth.signOut(); });
+  }
+
+  async function loadAll() {
+    try {
+      ref = await L.data.reference();
+      var results = await Promise.all([
+        L.data.student(studentId),
+        L.data.exams(studentId),
+        L.data.topicState(studentId),
+        L.data.notes(studentId),
+        L.data.goal(studentId),
+        L.data.studyLogs(studentId, 30)
+      ]);
+      student = results[0];
+      exams = results[1];
+      topicState = results[2];
+      notes = results[3];
+      goal = results[4];
+      logs = results[5];
+    } catch (err) {
+      content.innerHTML = '<div class="card"><div class="form-error">' + h.esc(L.humanError(err)) + '</div></div>';
+      throw err;
+    }
+
+    if (!student) {
+      content.innerHTML = '<div class="card"><div class="empty"><div class="big">🔍</div>' +
+        '<h2>Öğrenci bulunamadı</h2><p>Kayıt silinmiş veya erişim yetkiniz yok (RLS).</p>' +
+        '<a class="btn" href="panel.html">Panele dön</a></div></div>';
+      throw new Error('student-not-found');
+    }
+
+    h.$$('[data-student-name]').forEach(function (n) { n.textContent = student.full_name; });
+    document.title = student.full_name + ' · ' + (L.cfg.SITE_NAME || 'LGS Takip');
+  }
+
+  var TAB_IDS = ['genel', 'denemeler', 'konular', 'notlar', 'hedef'];
+
+  function bindTabs() {
+    tabsEl.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-tab]');
+      if (!btn) return;
+      renderTab(btn.getAttribute('data-tab'));
+    });
+
+    // Yan menü / alt menü bağlantıları hash üretir; buradan yakalanır.
+    window.addEventListener('hashchange', function () {
+      var hash = (location.hash || '').replace('#', '');
+      if (TAB_IDS.indexOf(hash) >= 0) renderTab(hash);
+    });
+  }
+
+  function renderTab(tab) {
+    currentTab = tab;
+    history.replaceState(null, '', '#' + tab);
+
+    h.$$('[data-tab]').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+    });
+    h.$$('[data-tab-nav]').forEach(function (a) {
+      a.classList.toggle('active', a.getAttribute('data-tab-nav') === tab);
+    });
+
+    if (tab === 'genel') renderGenel();
+    else if (tab === 'denemeler') renderDenemeler();
+    else if (tab === 'konular') renderKonular();
+    else if (tab === 'notlar') renderNotlar();
+    else if (tab === 'hedef') renderHedef();
+  }
+
+  /* ------------------------------------------------------------- GENEL */
+  function renderGenel() {
+    var last = exams[0];
+    var best = exams.reduce(function (acc, e) {
+      return !acc || Number(e.total_net) > Number(acc.total_net) ? e : acc;
+    }, null);
+    var last5 = exams.slice(0, 5);
+    var avg5 = last5.length
+      ? last5.reduce(function (a, e) { return a + Number(e.total_net); }, 0) / last5.length
+      : null;
+
+    var counts = { not_started: 0, in_progress: 0, completed: 0, needs_review: 0 };
+    ref.topics.forEach(function (t) { counts[topicState[t.id] || 'not_started']++; });
+
+    var focus = ref.topics.filter(function (t) {
+      var s = topicState[t.id];
+      return s === 'needs_review' || s === 'in_progress';
+    });
+
+    var html = '<div class="grid grid-4">' +
+      stat('Son net', last ? h.fmtNet(last.total_net) : '—', last ? h.fmtDate(last.exam_date) : 'deneme yok') +
+      stat('En iyi net', best ? h.fmtNet(best.total_net) : '—', best ? h.fmtDate(best.exam_date) : '') +
+      stat('Son 5 ortalama', avg5 === null ? '—' : h.fmtNet(avg5), last5.length + ' deneme') +
+      stat('Tahmini puan', last ? h.fmtNet(last.estimated_score) : '—', 'son deneme') +
+      '</div>';
+
+    html += '<div class="grid grid-2" style="margin-top:16px">' +
+      '<div class="card"><div class="card-head"><h2>Net gelişimi</h2></div>' +
+      '<div class="chart-wrap">' + (exams.length ? '<canvas id="c-net"></canvas>' : emptyBox('Henüz deneme yok')) + '</div></div>' +
+      '<div class="card"><div class="card-head"><h2>Tahmini puan</h2></div>' +
+      '<div class="chart-wrap">' + (exams.length ? '<canvas id="c-score"></canvas>' : emptyBox('Henüz deneme yok')) + '</div></div>' +
+      '</div>';
+
+    html += '<div class="grid grid-3" style="margin-top:16px">' +
+      '<div class="card"><div class="card-head"><h2>Ders dengesi</h2></div>' +
+      '<div class="chart-wrap sm">' + (last ? '<canvas id="c-radar"></canvas>' : emptyBox('Veri yok')) + '</div></div>' +
+      '<div class="card"><div class="card-head"><h2>Konu durumu</h2></div>' +
+      '<div class="chart-wrap sm">' + (counts.not_started + counts.in_progress + counts.completed + counts.needs_review
+        ? '<canvas id="c-donut"></canvas>' : emptyBox('Konu yok')) + '</div></div>' +
+      '<div class="card"><div class="card-head"><h2>Günlük soru</h2></div>' +
+      '<div class="chart-wrap sm">' + (logs.length ? '<canvas id="c-study"></canvas>' : emptyBox('Kayıt yok')) + '</div></div>' +
+      '</div>';
+
+    html += '<div class="card" style="margin-top:16px"><div class="card-head"><h2>Odaklanılacak konular</h2>' +
+      '<span class="card-sub">' + focus.length + ' konu</span></div>' +
+      (focus.length ? focusListHtml(focus) : '<div class="empty"><p>Tekrar gerektiren konu işaretlenmemiş.</p></div>') +
+      '</div>';
+
+    content.innerHTML = html;
+
+    if (exams.length) {
+      window.LGSCharts.netTrend(h.$('#c-net'), exams);
+      window.LGSCharts.scoreTrend(h.$('#c-score'), exams);
+    }
+    if (last) window.LGSCharts.subjectRadar(h.$('#c-radar'), last.exam_results || [], ref.subjects);
+    window.LGSCharts.topicDonut(h.$('#c-donut'), counts);
+    if (logs.length) window.LGSCharts.studyBars(h.$('#c-study'), logs);
+  }
+
+  function stat(label, value, hint) {
+    return '<div class="stat"><div class="stat-label">' + h.esc(label) + '</div>' +
+      '<div class="stat-value">' + h.esc(value) + '</div>' +
+      '<div class="stat-hint">' + h.esc(hint || '') + '</div></div>';
+  }
+
+  function emptyBox(text) {
+    return '<div class="empty"><p>' + h.esc(text) + '</p></div>';
+  }
+
+  function focusListHtml(list) {
+    return '<div class="topic-list">' + list.map(function (t) {
+      var st = topicState[t.id];
+      return '<div class="topic-row"><span class="topic-dot dot-' + st + '"></span>' +
+        '<span class="topic-name">' + h.esc(t.name) + '</span>' +
+        '<span class="badge">' + h.esc(subjectName(t.subject_code)) + '</span></div>';
+    }).join('') + '</div>';
+  }
+
+  function subjectName(code) {
+    var s = ref.subjectByCode[code];
+    return s ? s.name.split(' ')[0] : code;
+  }
+
+  /* --------------------------------------------------------- DENEMELER */
+  function renderDenemeler() {
+    var html = '';
+
+    if (h.isStaff(me.role)) {
+      html += '<div class="card"><div class="card-head"><h2>Deneme ekle</h2><div class="spacer"></div>' +
+        '<button class="btn" id="pdf-btn">📄 PDF\'ten yükle</button>' +
+        '<button class="btn btn-primary" id="add-exam">+ Yeni deneme</button></div>' +
+        '<p class="card-sub">PDF yükleme yalnızca metin katmanı olan dosyalarda çalışır; sonuçları her zaman kontrol edip kaydedin.</p></div>';
+    }
+
+    html += '<div class="card"><div class="card-head"><h2>Deneme geçmişi</h2>' +
+      '<span class="card-sub">' + exams.length + ' kayıt</span></div>' +
+      (exams.length ? examsTable() : '<div class="empty"><div class="big">📝</div><p>Henüz deneme girilmemiş.</p></div>') +
+      '</div>';
+
+    content.innerHTML = html;
+
+    var add = h.$('#add-exam');
+    if (add) add.addEventListener('click', function () { openExamModal(); });
+
+    var pdfBtn = h.$('#pdf-btn');
+    if (pdfBtn) pdfBtn.addEventListener('click', openPdf);
+
+    h.$$('[data-exam-detail]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var exam = exams.find(function (e) { return e.id === btn.getAttribute('data-exam-detail'); });
+        if (exam) openExamDetail(exam);
+      });
+    });
+
+    h.$$('[data-exam-delete]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        if (!confirm('Bu deneme ve ders sonuçları silinsin mi?')) return;
+        try {
+          await L.data.deleteExam(btn.getAttribute('data-exam-delete'));
+          L.toast('Deneme silindi.', 'ok');
+          await reload();
+        } catch (err) {
+          L.toast(L.humanError(err), 'err');
+        }
+      });
+    });
+  }
+
+  function examsTable() {
+    var html = '<table class="table"><thead><tr>' +
+      '<th>Tarih</th><th>Yayın</th><th>Tür</th>' +
+      '<th class="right">Net</th><th class="right">Tahmini puan</th><th></th>' +
+      '</tr></thead><tbody>';
+
+    exams.forEach(function (e) {
+      html += '<tr>' +
+        '<td class="num">' + h.fmtDate(e.exam_date) + '</td>' +
+        '<td>' + h.esc(e.publisher || e.name || '—') + '</td>' +
+        '<td><span class="badge">' + h.esc(examTypeLabel(e.exam_type)) + '</span></td>' +
+        '<td class="right num"><strong>' + h.fmtNet(e.total_net) + '</strong></td>' +
+        '<td class="right num">' + h.fmtNet(e.estimated_score) + '</td>' +
+        '<td class="right"><button class="btn btn-sm" data-exam-detail="' + h.esc(e.id) + '">Detay</button>' +
+        (h.isStaff(me.role)
+          ? ' <button class="btn btn-sm btn-danger" data-exam-delete="' + h.esc(e.id) + '">Sil</button>'
+          : '') + '</td>' +
+        '</tr>';
+    });
+
+    return html + '</tbody></table>';
+  }
+
+  function examTypeLabel(type) {
+    return { deneme: 'Deneme', bursluluk: 'Bursluluk', tarama: 'Tarama', diger: 'Diğer' }[type] || type;
+  }
+
+  function openExamDetail(exam) {
+    var rows = exam.exam_results || [];
+    var byCode = {};
+    rows.forEach(function (r) { byCode[r.subject_code] = r; });
+
+    var body = ref.subjects.map(function (s) {
+      var r = byCode[s.code];
+      return '<tr><td>' + h.esc(s.name) + '</td>' +
+        '<td class="right num">' + (r ? r.correct : '—') + '</td>' +
+        '<td class="right num">' + (r ? r.wrong : '—') + '</td>' +
+        '<td class="right num">' + (r ? r.blank : '—') + '</td>' +
+        '<td class="right num"><strong>' + (r ? h.fmtNet(r.net) : '—') + '</strong></td></tr>';
+    }).join('');
+
+    L.modal(
+      '<h2>' + h.esc(exam.publisher || exam.name || 'Deneme') + '</h2>' +
+      '<p class="card-sub">' + h.fmtDate(exam.exam_date) + ' · ' + h.esc(examTypeLabel(exam.exam_type)) + '</p>' +
+      '<table class="table"><thead><tr><th>Ders</th><th class="right">D</th><th class="right">Y</th>' +
+      '<th class="right">B</th><th class="right">Net</th></tr></thead><tbody>' + body + '</tbody></table>' +
+      '<div class="row" style="margin-top:16px">' +
+      '<div class="stat"><div class="stat-label">Toplam net</div><div class="stat-value">' + h.fmtNet(exam.total_net) + '</div></div>' +
+      '<div class="stat"><div class="stat-label">Ağırlıklı net</div><div class="stat-value">' + h.fmtNet(exam.weighted_net) + '</div></div>' +
+      '<div class="stat"><div class="stat-label">Tahmini puan</div><div class="stat-value">' + h.fmtNet(exam.estimated_score) + '</div></div>' +
+      '</div>' +
+      (exam.notes ? '<p style="margin-top:14px"><strong>Not:</strong> ' + h.esc(exam.notes) + '</p>' : '') +
+      '<div class="modal-actions"><button class="btn" data-close>Kapat</button></div>'
+    ).querySelector('[data-close]').addEventListener('click', L.closeModal);
+  }
+
+  /* Deneme giriş formu */
+  function openExamModal(prefill) {
+    var rows = prefill || [];
+    var byCode = {};
+    rows.forEach(function (r) { byCode[r.subject_code] = r; });
+
+    var body = ref.subjects.map(function (s) {
+      var r = byCode[s.code] || {};
+      return '<tr data-subject="' + s.code + '">' +
+        '<td><strong>' + h.esc(s.name) + '</strong><div class="card-sub">' + s.question_count + ' soru</div></td>' +
+        '<td><input class="input num" type="number" min="0" max="' + s.question_count + '" value="' + (r.correct ?? '') + '" name="c_' + s.code + '" /></td>' +
+        '<td><input class="input num" type="number" min="0" max="' + s.question_count + '" value="' + (r.wrong ?? '') + '" name="w_' + s.code + '" /></td>' +
+        '<td><input class="input num" type="number" min="0" max="' + s.question_count + '" value="' + (r.blank ?? '') + '" name="b_' + s.code + '" /></td>' +
+        '<td class="right num" data-net="' + s.code + '">0,00</td></tr>';
+    }).join('');
+
+    var box = L.modal(
+      '<h2>Yeni deneme</h2>' +
+      '<div class="row">' +
+      '<div class="field"><label>Tarih *</label><input class="input" type="date" name="exam_date" value="' +
+        new Date().toISOString().slice(0, 10) + '" required /></div>' +
+      '<div class="field"><label>Yayın</label><input class="input" name="publisher" placeholder="Örn: Bilfen" /></div>' +
+      '</div>' +
+      '<div class="row">' +
+      '<div class="field"><label>Tür</label><select name="exam_type">' +
+        '<option value="deneme">Deneme</option><option value="bursluluk">Bursluluk</option>' +
+        '<option value="tarama">Tarama</option><option value="diger">Diğer</option></select></div>' +
+      '<div class="field"><label>Ad / not</label><input class="input" name="name" placeholder="Örn: 3. genel deneme" /></div>' +
+      '</div>' +
+      '<table class="table" id="exam-rows"><thead><tr><th>Ders</th><th>Doğru</th><th>Yanlış</th><th>Boş</th>' +
+      '<th class="right">Net</th></tr></thead><tbody>' + body + '</tbody></table>' +
+      '<div class="form-error" id="exam-error" hidden></div>' +
+      '<div class="modal-actions"><span class="card-sub" id="exam-total">Toplam net: 0,00</span>' +
+      '<span class="spacer"></span>' +
+      '<button type="button" class="btn" data-close>Vazgeç</button>' +
+      '<button class="btn btn-primary" id="exam-save">Kaydet</button></div>'
+    );
+
+    box.querySelector('[data-close]').addEventListener('click', L.closeModal);
+
+    function recalc() {
+      var total = 0;
+      ref.subjects.forEach(function (s) {
+        var c = num(box, 'c_' + s.code);
+        var w = num(box, 'w_' + s.code);
+        var net = c - w / 3;
+        total += net;
+        var cell = box.querySelector('[data-net="' + s.code + '"]');
+        if (cell) cell.textContent = h.fmtNet(net);
+      });
+      var t = box.querySelector('#exam-total');
+      if (t) t.textContent = 'Toplam net: ' + h.fmtNet(total);
+    }
+
+    box.addEventListener('input', recalc);
+    recalc();
+
+    box.querySelector('#exam-save').addEventListener('click', async function () {
+      var err = box.querySelector('#exam-error');
+      var payloadRows = [];
+      var problem = null;
+
+      ref.subjects.forEach(function (s) {
+        var c = num(box, 'c_' + s.code);
+        var w = num(box, 'w_' + s.code);
+        var b = num(box, 'b_' + s.code);
+        if (c + w + b > s.question_count) {
+          problem = s.name + ': doğru + yanlış + boş ' + s.question_count + ' soruyu aşıyor.';
+        }
+        if (c || w || b) payloadRows.push({ subject_code: s.code, correct: c, wrong: w, blank: b });
+      });
+
+      if (problem) { err.hidden = false; err.textContent = problem; return; }
+      if (!payloadRows.length) { err.hidden = false; err.textContent = 'En az bir ders için değer girin.'; return; }
+      err.hidden = true;
+
+      var btn = box.querySelector('#exam-save');
+      btn.disabled = true;
+      try {
+        await L.data.saveExam({
+          studentId: studentId,
+          examDate: box.querySelector('[name=exam_date]').value,
+          publisher: box.querySelector('[name=publisher]').value,
+          examType: box.querySelector('[name=exam_type]').value,
+          name: box.querySelector('[name=name]').value,
+          results: payloadRows
+        });
+        L.closeModal();
+        L.toast('Deneme kaydedildi.', 'ok');
+        await reload();
+      } catch (e2) {
+        btn.disabled = false;
+        err.hidden = false;
+        err.textContent = L.humanError(e2);
+      }
+    });
+  }
+
+  function num(scope, name) {
+    var input = scope.querySelector('[name="' + name + '"]');
+    var v = Number(input && input.value ? input.value : 0);
+    return isFinite(v) && v > 0 ? Math.round(v) : 0;
+  }
+
+  /* PDF okuma */
+  async function openPdf() {
+    var input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/pdf,.pdf';
+    input.addEventListener('change', async function () {
+      var file = input.files && input.files[0];
+      if (!file) return;
+
+      L.toast('PDF okunuyor…');
+      var result;
+      try {
+        result = await window.LGSPdf.readFile(file);
+      } catch (err) {
+        L.toast('PDF okunamadı: ' + L.humanError(err), 'err');
+        return;
+      }
+
+      if (!result.ok) {
+        var reason = result.reason === 'no-text-layer'
+          ? 'Bu PDF taranmış görüntü içeriyor (metin katmanı yok). OCR bu sürümde yok; verileri elle girin.'
+          : 'PDF\'te deneme tablosu tanınamadı. Verileri elle girin; isterseniz çıkan satırları kontrol edebilirsiniz.';
+        L.modal('<h2>PDF okunamadı</h2><p>' + h.esc(reason) + '</p>' +
+          '<div class="modal-actions"><button class="btn" data-close>Kapat</button>' +
+          '<button class="btn btn-primary" data-manual>Elle gir</button></div>')
+          .querySelector('[data-manual]').addEventListener('click', function () {
+            L.closeModal();
+            openExamModal();
+          });
+        return;
+      }
+
+      L.toast(result.rows.length + ' ders satırı bulundu, kontrol edin.', 'ok');
+      openExamModal(result.rows);
+    });
+    input.click();
+  }
+
+  /* ------------------------------------------------------------ KONULAR */
+  function renderKonular() {
+    var html = '<div class="card"><div class="card-head"><h2>Konu takibi</h2>' +
+      '<span class="card-sub">' + (h.isStaff(me.role) ? 'Durumu değiştirmek için tıklayın' : 'Salt okunur') + '</span></div>';
+
+    ref.subjects.forEach(function (s) {
+      var topics = ref.topicsBySubject[s.code] || [];
+      var done = topics.filter(function (t) { return topicState[t.id] === 'completed'; }).length;
+
+      html += '<div class="subject-block"><div class="subject-head"><h3>' + h.esc(s.name) + '</h3>' +
+        '<span class="badge">' + done + '/' + topics.length + '</span></div>';
+
+      topics.forEach(function (t) {
+        var st = topicState[t.id] || 'not_started';
+        html += '<div class="topic-row">' +
+          '<span class="topic-dot dot-' + st + '"></span>' +
+          '<span class="topic-name">' + h.esc(t.name) + '</span>' +
+          (h.isStaff(me.role)
+            ? '<select class="input" style="width:auto;min-height:34px;padding:4px 8px;font-size:12px" data-topic="' + t.id + '">' +
+              statusOptions(st) + '</select>'
+            : '<span class="badge">' + statusLabel(st) + '</span>') +
+          '</div>';
+      });
+
+      html += '</div>';
+    });
+
+    content.innerHTML = html + '</div>';
+
+    h.$$('[data-topic]').forEach(function (select) {
+      select.addEventListener('change', async function () {
+        var topicId = Number(select.getAttribute('data-topic'));
+        try {
+          await L.data.setTopicStatus(studentId, topicId, select.value);
+          topicState[topicId] = select.value;
+          var row = select.closest('.topic-row');
+          var dot = row.querySelector('.topic-dot');
+          dot.className = 'topic-dot dot-' + select.value;
+        } catch (err) {
+          L.toast(L.humanError(err), 'err');
+        }
+      });
+    });
+  }
+
+  function statusOptions(current) {
+    return [['not_started', 'Başlanmadı'], ['in_progress', 'Devam ediyor'],
+            ['completed', 'Tamamlandı'], ['needs_review', 'Tekrar gerekli']]
+      .map(function (pair) {
+        return '<option value="' + pair[0] + '"' + (pair[0] === current ? ' selected' : '') + '>' + pair[1] + '</option>';
+      }).join('');
+  }
+
+  function statusLabel(st) {
+    return { not_started: 'Başlanmadı', in_progress: 'Devam ediyor', completed: 'Tamamlandı', needs_review: 'Tekrar gerekli' }[st];
+  }
+
+  /* ------------------------------------------------------------- NOTLAR */
+  function renderNotlar() {
+    var html = '<div class="card"><div class="card-head"><h2>Notlar</h2><div class="spacer"></div>' +
+      (h.isStaff(me.role) ? '<button class="btn btn-primary" id="add-note">+ Not ekle</button>' : '') +
+      '</div>';
+
+    if (!notes.length) {
+      html += '<div class="empty"><p>Henüz not yok.</p></div>';
+    } else {
+      notes.forEach(function (n) {
+        html += '<div style="padding:12px 0;border-bottom:1px solid #f1f2f7">' +
+          '<div class="card-sub">' + h.fmtDate(String(n.created_at).slice(0, 10)) +
+          (n.author && n.author.full_name ? ' · ' + h.esc(n.author.full_name) : '') +
+          ' · <span class="badge">' + audienceLabel(n.audience) + '</span></div>' +
+          '<div style="margin-top:4px;white-space:pre-wrap">' + h.esc(n.content) + '</div></div>';
+      });
+    }
+
+    content.innerHTML = html + '</div>';
+
+    var btn = h.$('#add-note');
+    if (btn) btn.addEventListener('click', openNoteModal);
+  }
+
+  function audienceLabel(a) {
+    return { staff: 'Sadece eğitimci', student: 'Öğrenci', parent: 'Veli', everyone: 'Herkes' }[a] || a;
+  }
+
+  function openNoteModal() {
+    var box = L.modal(
+      '<h2>Not ekle</h2>' +
+      '<div class="field"><label>Not</label><textarea name="content" maxlength="2000" required></textarea></div>' +
+      '<div class="field"><label>Kimler görebilir?</label><select name="audience">' +
+      '<option value="staff">Sadece eğitimciler</option>' +
+      '<option value="student">Öğrenci</option>' +
+      '<option value="parent">Veli</option>' +
+      '<option value="everyone">Herkes</option></select></div>' +
+      '<div class="modal-actions"><button class="btn" data-close>Vazgeç</button>' +
+      '<button class="btn btn-primary" id="note-save">Kaydet</button></div>'
+    );
+
+    box.querySelector('[data-close]').addEventListener('click', L.closeModal);
+
+    box.querySelector('#note-save').addEventListener('click', async function () {
+      var text = box.querySelector('[name=content]').value.trim();
+      if (!text) { L.toast('Not boş olamaz.', 'err'); return; }
+      var btn = this;
+      btn.disabled = true;
+      try {
+        await L.data.addNote(studentId, text, box.querySelector('[name=audience]').value);
+        L.closeModal();
+        L.toast('Not eklendi.', 'ok');
+        await reload();
+      } catch (err) {
+        btn.disabled = false;
+        L.toast(L.humanError(err), 'err');
+      }
+    });
+  }
+
+  /* -------------------------------------------------------------- HEDEF */
+  function renderHedef() {
+    var last = exams[0];
+    var pct = goal && goal.target_score && last
+      ? Math.max(0, Math.min(100, Math.round((Number(last.estimated_score) - 100) / (Number(goal.target_score) - 100) * 100)))
+      : null;
+
+    var html = '<div class="card"><div class="card-head"><h2>Hedef</h2><div class="spacer"></div>' +
+      (h.isStaff(me.role) ? '<button class="btn" id="edit-goal">' + (goal ? 'Düzenle' : 'Hedef belirle') + '</button>' : '') +
+      '</div>';
+
+    if (!goal) {
+      html += '<div class="empty"><div class="big">🎯</div><p>Henüz hedef belirlenmemiş.</p></div>';
+    } else {
+      html += '<div class="grid grid-3">' +
+        stat('Hedef puan', goal.target_score ? h.fmtNet(goal.target_score) : '—', '') +
+        stat('Hedef net', goal.target_net ? h.fmtNet(goal.target_net) : '—', '') +
+        stat('Hedef lise', goal.target_school || '—', goal.deadline ? 'son tarih ' + h.fmtDate(goal.deadline) : '') +
+        '</div>';
+      if (pct !== null) {
+        html += '<div style="margin-top:16px"><div class="card-sub">Son tahmini puan hedefin %' + pct + ' seviyesinde</div>' +
+          '<div style="height:10px;background:#eef0f6;border-radius:999px;margin-top:8px;overflow:hidden">' +
+          '<div style="height:100%;width:' + pct + '%;background:var(--brand);border-radius:999px"></div></div></div>';
+      }
+    }
+
+    content.innerHTML = html + '</div>';
+
+    var btn = h.$('#edit-goal');
+    if (btn) btn.addEventListener('click', openGoalModal);
+  }
+
+  function openGoalModal() {
+    var g = goal || {};
+    var box = L.modal(
+      '<h2>Hedef belirle</h2>' +
+      '<div class="row">' +
+      '<div class="field"><label>Hedef puan (100–500)</label><input class="input num" type="number" min="100" max="500" step="0.01" name="target_score" value="' + (g.target_score || '') + '" /></div>' +
+      '<div class="field"><label>Hedef net</label><input class="input num" type="number" min="0" step="0.01" name="target_net" value="' + (g.target_net || '') + '" /></div>' +
+      '</div>' +
+      '<div class="field"><label>Hedef lise</label><input class="input" name="target_school" maxlength="160" value="' + h.esc(g.target_school || '') + '" /></div>' +
+      '<div class="field"><label>Son tarih</label><input class="input" type="date" name="deadline" value="' + (g.deadline || '') + '" /></div>' +
+      '<div class="modal-actions"><button class="btn" data-close>Vazgeç</button>' +
+      '<button class="btn btn-primary" id="goal-save">Kaydet</button></div>'
+    );
+
+    box.querySelector('[data-close]').addEventListener('click', L.closeModal);
+
+    box.querySelector('#goal-save').addEventListener('click', async function () {
+      var btn = this;
+      btn.disabled = true;
+      try {
+        await L.data.saveGoal(studentId, {
+          target_score: box.querySelector('[name=target_score]').value,
+          target_net: box.querySelector('[name=target_net]').value,
+          target_school: box.querySelector('[name=target_school]').value.trim(),
+          deadline: box.querySelector('[name=deadline]').value || null
+        });
+        L.closeModal();
+        L.toast('Hedef kaydedildi.', 'ok');
+        await reload();
+      } catch (err) {
+        btn.disabled = false;
+        L.toast(L.humanError(err), 'err');
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------ yenile */
+  async function reload() {
+    await loadAll();
+    renderTab(currentTab);
+  }
+})();

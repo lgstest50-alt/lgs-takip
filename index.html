@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>{site} · Giriş</title>
+  <meta name="description" content="LGS gelişim takip sistemi — öğrenci, veli ve eğitimci paneli." />
+
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-mark">LGS</div>
+        <h1 data-site-name>{site}</h1>
+        <p class="card-sub">Öğrenci gelişim takibi</p>
+      </div>
+
+      <div data-setup-banner></div>
+
+      <div class="card">
+        <div class="tabs" id="auth-tabs">
+          <button type="button" class="active" data-mode="login">Giriş yap</button>
+          <button type="button" data-mode="register">Hesap oluştur</button>
+        </div>
+
+        <div id="auth-error" class="form-error" hidden></div>
+        <div id="auth-info" class="form-note" hidden></div>
+
+        <!-- Giriş -->
+        <form id="login-form" autocomplete="on">
+          <div class="field">
+            <label for="login-email">E-posta</label>
+            <input class="input" id="login-email" name="email" type="email" autocomplete="email" required />
+          </div>
+          <div class="field">
+            <label for="login-password">Şifre</label>
+            <input class="input" id="login-password" name="password" type="password" autocomplete="current-password" required />
+          </div>
+          <button class="btn btn-primary" type="submit" style="width:100%">Giriş yap</button>
+        </form>
+
+        <!-- Kayıt -->
+        <form id="register-form" autocomplete="on" hidden>
+          <div class="field">
+            <label for="reg-name">Ad soyad</label>
+            <input class="input" id="reg-name" name="full_name" autocomplete="name" required maxlength="120" />
+          </div>
+
+          <div class="role-pick" role="radiogroup" aria-label="Hesap türü">
+            <label><input type="radio" name="role" value="student" checked /> Öğrenci</label>
+            <label><input type="radio" name="role" value="parent" /> Veli</label>
+          </div>
+
+          <div class="field">
+            <label for="reg-email">E-posta</label>
+            <input class="input" id="reg-email" name="email" type="email" autocomplete="email" required />
+          </div>
+          <div class="field">
+            <label for="reg-password">Şifre</label>
+            <input class="input" id="reg-password" name="password" type="password" autocomplete="new-password" minlength="6" required />
+            <span class="hint">En az 6 karakter.</span>
+          </div>
+          <button class="btn btn-primary" type="submit" style="width:100%">Hesap oluştur</button>
+          <p class="card-sub" style="margin-top:12px">
+            Öğretmen / koç hesapları sistem yöneticisi tarafından tanımlanır.
+          </p>
+        </form>
+      </div>
+
+      <p class="card-sub" style="text-align:center;margin-top:16px">
+        Öğrenci ve veli hesapları salt okunurdur; veri girişini eğitimciler yapar.
+      </p>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
+  <script src="assets/config.js" defer></script>
+  <script src="assets/core.js" defer></script>
+  <script src="assets/login.js" defer></script>
+</body>
+</html>

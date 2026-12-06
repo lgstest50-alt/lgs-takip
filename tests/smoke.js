@@ -1,0 +1,271 @@
+/* LGS Takip — jsdom duman testi
+   Çalıştırma:  npm install && npm test
+
+   Gerçek Supabase'e bağlanmaz; PostgREST benzeri küçük bir sahte istemci kullanır.
+   Amaç: sayfaların yüklenmesinde çalışma zamanı hatası olmadığını ve
+   beklenen içeriğin çizildiğini doğrulamak. */
+const fs = require('fs');
+const path = require('path');
+const { JSDOM, VirtualConsole } = require('jsdom');
+
+const ROOT = path.resolve(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+
+const SUBJECTS = [
+  { code: 'turkce', name: 'Türkçe', question_count: 20, weight: 4, sort_order: 1 },
+  { code: 'matematik', name: 'Matematik', question_count: 20, weight: 4, sort_order: 2 },
+  { code: 'fen', name: 'Fen Bilimleri', question_count: 20, weight: 4, sort_order: 3 },
+  { code: 'inkilap', name: 'T.C. İnkılap Tarihi ve Atatürkçülük', question_count: 10, weight: 1, sort_order: 4 },
+  { code: 'din', name: 'Din Kültürü ve Ahlak Bilgisi', question_count: 10, weight: 1, sort_order: 5 },
+  { code: 'ingilizce', name: 'Yabancı Dil (İngilizce)', question_count: 10, weight: 1, sort_order: 6 }
+];
+
+const TOPICS = [];
+SUBJECTS.forEach((s, si) => {
+  TOPICS.push({ id: si * 2 + 1, subject_code: s.code, name: s.name + ' Konu 1', sort_order: 1 });
+  TOPICS.push({ id: si * 2 + 2, subject_code: s.code, name: s.name + ' Konu 2', sort_order: 2 });
+});
+
+const STUDENT = {
+  id: 's1', full_name: 'Elif Yılmaz', school: 'Atatürk Ortaokulu', grade: 8,
+  target_school: 'Fen Lisesi', profile_id: null, parent_profile_id: 'u1',
+  coach_profile_id: 'c1', parent_invite_code: 'ABC123', student_invite_code: 'XYZ789',
+  exam_year: 2026, is_active: true
+};
+
+const EXAM = {
+  id: 'e1', student_id: 's1', exam_date: '2026-11-20', publisher: 'Bilfen',
+  exam_type: 'deneme', name: null, total_net: 61.33, weighted_net: 180.67,
+  estimated_score: 367.66, notes: null,
+  exam_results: [
+    { subject_code: 'turkce', correct: 15, wrong: 3, blank: 2, net: 14 },
+    { subject_code: 'matematik', correct: 12, wrong: 6, blank: 2, net: 10 },
+    { subject_code: 'fen', correct: 13, wrong: 4, blank: 3, net: 11.67 }
+  ]
+};
+
+function makeDb(opts) {
+  const optsDefault = Object.assign({ role: 'coach', students: [STUDENT], exams: [EXAM], notes: [], goals: [], logs: [] }, opts);
+  const tables = {
+    subjects: SUBJECTS,
+    topics: TOPICS,
+    students: optsDefault.students,
+    exams: optsDefault.exams,
+    student_topics: [],
+    notes: optsDefault.notes,
+    goals: optsDefault.goals,
+    study_logs: optsDefault.logs,
+    profiles: [
+      { id: 'u1', role: optsDefault.role, full_name: 'Veli Kişi', email: 'v@x.com' },
+      { id: 'c1', role: 'coach', full_name: 'Koç Kişi', email: 'k@x.com' }
+    ]
+  };
+
+  function rowsFor(table) {
+    const base = tables[table] || [];
+    if (table === 'profiles') return base;
+    return base;
+  }
+
+  function builder(table) {
+    const state = { filters: [], single: false, maybe: false };
+    const api = {
+      select() { return api; },
+      eq(col, val) { state.filters.push((r) => r[col] === val); return api; },
+      gte(col, val) { state.filters.push((r) => String(r[col]) >= String(val)); return api; },
+      order() { return api; },
+      limit() { return api; },
+      insert(payload) {
+        const row = Object.assign({ id: 'new-' + table }, payload);
+        (tables[table] = tables[table] || []).push(row);
+        return { select() { return { single: async () => ({ data: row, error: null }) }; }, then: (d) => Promise.resolve({ data: [row], error: null }).then(d) };
+      },
+      update() { return api; },
+      delete() { return api; },
+      maybeSingle() { state.maybe = true; return resolve(); },
+      single() { state.single = true; return resolve(); },
+      then(onFulfilled, onRejected) { return resolve().then(onFulfilled, onRejected); }
+    };
+
+    function resolve() {
+      let rows = rowsFor(table).slice();
+      state.filters.forEach((f) => { rows = rows.filter(f); });
+      if (state.maybe) {
+        return Promise.resolve(rows.length ? { data: rows[0], error: null } : { data: null, error: null });
+      }
+      if (state.single) {
+        if (!rows.length) return Promise.resolve({ data: null, error: { message: 'no rows' } });
+        return Promise.resolve({ data: rows[0], error: null });
+      }
+      // profiles tek satır dönmeli (eq id)
+      return Promise.resolve({ data: rows, error: null });
+    }
+
+    return api;
+  }
+
+  const client = {
+    from(table) { return builder(table); },
+    rpc(name, args) {
+      client.__calls = client.__calls || [];
+      client.__calls.push({ name, args });
+      return Promise.resolve({ data: 'x', error: null });
+    },
+    auth: {
+      getSession: async () => ({ data: { session: { user: { id: 'u1', email: 'v@x.com' } } }, error: null }),
+      signInWithPassword: async () => ({ data: {}, error: null }),
+      signUp: async () => ({ data: {}, error: null }),
+      signOut: async () => ({ error: null })
+    },
+    channel() { return { on() { return this; }, subscribe() { return this; } }; }
+  };
+  return client;
+}
+
+async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
+  const errors = [];
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', (e) => errors.push('jsdomError: ' + e.message));
+  vc.on('error', (...a) => errors.push('console.error: ' + a.join(' ')));
+
+  const html = read(page).replace(/<script[\s\S]*?<\/script>/g, '');
+  const dom = new JSDOM(html, {
+    url: 'http://localhost/' + url,
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+    virtualConsole: vc
+  });
+  const w = dom.window;
+  w.addEventListener('error', (e) => errors.push('window.error: ' + (e.message || e.error)));
+  w.addEventListener('unhandledrejection', (e) => errors.push('unhandledrejection: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+
+  const fakeDb = makeDb(Object.assign({ role }, dbOpts));
+  w.supabase = { createClient: () => fakeDb, __db: fakeDb };
+  w.eval(read('assets/config.js'));
+  if (!skipConfigure) {
+    w.LGS_CONFIG.SUPABASE_URL = 'https://test.supabase.co';
+    w.LGS_CONFIG.SUPABASE_ANON_KEY = 'test-anon-key';
+  }
+  w.eval(read('assets/core.js'));
+  w.eval(read('assets/charts.js'));
+  if (page !== 'index.html') w.eval(read('assets/pdf.js'));
+  w.eval(read(page === 'index.html' ? 'assets/login.js' : page === 'panel.html' ? 'assets/panel.js' : 'assets/student.js'));
+
+  for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 10));
+
+  const body = w.document.body.textContent.replace(/\s+/g, ' ');
+  const result = await check(w, body);
+
+  const failed = (result !== true) || errors.length > 0;
+  console.log((failed ? 'FAIL' : 'PASS') + '  ' + name);
+  if (result !== true) {
+    console.log('   içerik: ' + result);
+    console.log('   body: ' + body.slice(0, 260));
+  }
+  if (errors.length) errors.slice(0, 5).forEach((e) => console.log('   ' + e));
+
+  w.close();
+  return !failed;
+}
+
+(async () => {
+  let ok = true;
+
+  ok &= await run('index: yapılandırma eksikse uyarı gösterir', {
+    page: 'index.html', url: 'index.html', role: 'coach', skipConfigure: true
+  }, (w, body) => body.includes('Kurulum tamamlanmadı') || 'uyarı bandı yok');
+
+  ok &= await run('panel: koç görünümü + boş öğrenci listesi', {
+    page: 'panel.html', url: 'panel.html', role: 'coach', dbOpts: { students: [], exams: [] }
+  }, (w, body) => body.includes('Öğrenci') && body.includes('Henüz öğrenci yok') || 'koç paneli çizilmedi');
+
+  ok &= await run('panel: koç görünümü + öğrenci satırı', {
+    page: 'panel.html', url: 'panel.html', role: 'coach'
+  }, (w, body) => body.includes('Elif Yılmaz') && body.includes('61,33') || 'öğrenci satırı yok');
+
+  ok &= await run('panel: veli görünümü + salt okunur özet', {
+    page: 'panel.html', url: 'panel.html', role: 'parent'
+  }, (w, body) => body.includes('Son net') && body.includes('Elif Yılmaz') || 'veli özeti çizilmedi');
+
+  ok &= await run('panel: bağlantısız veli davet kodu ekranı', {
+    page: 'panel.html', url: 'panel.html', role: 'parent', dbOpts: { students: [], exams: [] }
+  }, (w, body) => body.includes('Hesabınızı bağlayın') || 'bağlantı ekranı yok');
+
+  ok &= await run('detay: genel sekmesi', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'coach'
+  }, (w, body) => body.includes('Elif Yılmaz') && body.includes('Son net') || 'detay çizilmedi');
+
+  ok &= await run('detay: denemeler sekmesi', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1#denemeler', role: 'coach'
+  }, (w, body) => body.includes('Bilfen') && body.includes('Deneme geçmişi') || 'deneme tablosu yok');
+
+  ok &= await run('detay: konular sekmesi', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1#konular', role: 'coach'
+  }, (w, body) => body.includes('Konu takibi') && body.includes('Türkçe Konu 1') || 'konu listesi yok');
+
+  ok &= await run('detay: veli salt okunur (seçim yok)', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1#konular', role: 'parent'
+  }, (w) => (w.document.querySelectorAll('select[data-topic]').length === 0) || 'veliye düzenleme kutusu çıkmış');
+
+  ok &= await run('deneme formu: net hesabı ve kaydetme', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1#denemeler', role: 'coach'
+  }, async (w) => {
+    const btn = w.document.querySelector('#add-exam');
+    if (!btn) return 'Yeni deneme butonu yok';
+    btn.click();
+    const modal = w.document.querySelector('.modal');
+    if (!modal) return 'Modal açılmadı';
+
+    const rows = modal.querySelectorAll('#exam-rows tbody tr');
+    if (rows.length !== 6) return 'Ders satırı sayısı 6 değil: ' + rows.length;
+
+    function set(name, value) {
+      const input = modal.querySelector('[name="' + name + '"]');
+      input.value = String(value);
+      input.dispatchEvent(new w.Event('input', { bubbles: true }));
+    }
+    set('c_turkce', 15); set('w_turkce', 3); set('b_turkce', 2);
+    set('c_matematik', 12); set('w_matematik', 6);
+
+    const netCell = modal.querySelector('[data-net="turkce"]');
+    if (!netCell || netCell.textContent.indexOf('14,00') < 0) return 'Türkçe neti 14,00 değil: ' + (netCell && netCell.textContent);
+
+    modal.querySelector('#exam-save').click();
+    await new Promise((r) => setTimeout(r, 60));
+
+    const calls = (w.supabase.__db.__calls || []).filter((c) => c.name === 'save_exam');
+    if (!calls.length) return 'save_exam RPC çağrılmadı';
+    const results = calls[0].args.p_results;
+    if (results.length !== 2) return 'Beklenen 2 ders satırı, gelen: ' + results.length;
+    if (results[0].subject_code !== 'turkce' || results[0].correct !== 15) return 'Türkçe satırı hatalı: ' + JSON.stringify(results[0]);
+    return true;
+  });
+
+  ok &= await run('deneme formu: soru sayısı aşımını engeller', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1#denemeler', role: 'coach'
+  }, async (w) => {
+    w.document.querySelector('#add-exam').click();
+    const modal = w.document.querySelector('.modal');
+    function set(name, value) {
+      const input = modal.querySelector('[name="' + name + '"]');
+      input.value = String(value);
+      input.dispatchEvent(new w.Event('input', { bubbles: true }));
+    }
+    set('c_turkce', 18); set('w_turkce', 5); // 23 > 20
+    modal.querySelector('#exam-save').click();
+    await new Promise((r) => setTimeout(r, 40));
+    const err = modal.querySelector('#exam-error');
+    if (err.hidden) return 'Aşım hatası gösterilmedi';
+    if (err.textContent.indexOf('aşıyor') < 0) return 'Hata metni beklenmedik: ' + err.textContent;
+    const calls = (w.supabase.__db.__calls || []).filter((c) => c.name === 'save_exam');
+    if (calls.length) return 'Geçersiz form yine de kaydedildi';
+    return true;
+  });
+
+  ok &= await run('veli: deneme ekleme butonu görünmez', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1#denemeler', role: 'parent'
+  }, (w) => (w.document.querySelector('#add-exam') === null) || 'Veliye ekleme butonu gösterilmiş');
+
+  console.log(ok ? '\nTÜM TESTLER GEÇTİ' : '\nBAZI TESTLER BAŞARISIZ');
+  process.exit(ok ? 0 : 1);
+})();
