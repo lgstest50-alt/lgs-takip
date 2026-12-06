@@ -142,7 +142,11 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
   const fakeDb = makeDb(Object.assign({ role }, dbOpts));
   w.supabase = { createClient: () => fakeDb, __db: fakeDb };
   w.eval(read('assets/config.js'));
-  if (!skipConfigure) {
+  if (skipConfigure) {
+    // Gerçek anahtarlar config.js'te olabilir; bu senaryo kurulum-öncesi hâli taklit eder.
+    w.LGS_CONFIG.SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
+    w.LGS_CONFIG.SUPABASE_ANON_KEY = 'YOUR-ANON-KEY';
+  } else {
     w.LGS_CONFIG.SUPABASE_URL = 'https://test.supabase.co';
     w.LGS_CONFIG.SUPABASE_ANON_KEY = 'test-anon-key';
   }

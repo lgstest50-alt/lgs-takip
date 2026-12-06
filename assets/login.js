@@ -83,6 +83,23 @@
 
   function bindRegister() {
     var form = h.$('#register-form');
+
+    // Rol seçimine göre davet kodu ipucunu güncelle
+    function syncCodeHint() {
+      var checked = form.querySelector('input[name="role"]:checked');
+      var role = checked ? checked.value : 'student';
+      var hint = h.$('#reg-code-hint');
+      if (hint) {
+        hint.innerHTML = role === 'parent'
+          ? 'Öğretmeninizin verdiği <strong>veli</strong> kodu. Kodunuz yoksa boş bırakın.'
+          : 'Öğretmeninizin verdiği <strong>öğrenci</strong> kodu. Kodunuz yoksa boş bırakın.';
+      }
+    }
+    form.querySelectorAll('input[name="role"]').forEach(function (r) {
+      r.addEventListener('change', syncCodeHint);
+    });
+    syncCodeHint();
+
     form.addEventListener('submit', async function (e) {
       e.preventDefault();
       hideMessages();
@@ -96,16 +113,32 @@
       }
 
       btn.disabled = true;
+      var role = String(data.get('role') || 'student');
+      var code = String(data.get('invite_code') || '').trim();
+
       try {
         var result = await L.auth.signUp({
           email: String(data.get('email') || ''),
           password: password,
           fullName: String(data.get('full_name') || ''),
-          role: String(data.get('role') || 'student')
+          role: role
         });
 
         if (result.session) {
-          location.replace('panel.html');
+          if (!code) {
+            location.replace('panel.html');
+            return;
+          }
+
+          // Kod verildiyse hesabı hemen öğrenciye bağla
+          try {
+            if (role === 'parent') await L.data.linkParent(code);
+            else await L.data.linkStudent(code);
+            L.toast('Hesap açıldı ve öğrenciye bağlandı.', 'ok');
+          } catch (linkErr) {
+            L.toast('Hesap açıldı; kod bağlanamadı: ' + L.humanError(linkErr), 'err');
+          }
+          setTimeout(function () { location.replace('panel.html'); }, 1300);
         } else {
           btn.disabled = false;
           showInfo('Hesap oluşturuldu. E-posta adresinize gönderilen doğrulama bağlantısına tıklayıp giriş yapın.');

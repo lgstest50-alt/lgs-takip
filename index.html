@@ -62,6 +62,16 @@
           </div>
 
           <div class="field">
+            <label for="reg-code">Davet kodu <span class="hint">(varsa)</span></label>
+            <input class="input" id="reg-code" name="invite_code" maxlength="8" autocomplete="off"
+                   placeholder="ÖRN: A1B2C3"
+                   style="text-transform:uppercase;letter-spacing:2px;text-align:center" />
+            <span class="hint" id="reg-code-hint">
+              Öğretmeninizin verdiği <strong>veli</strong> kodu. Kodunuz yoksa boş bırakın.
+            </span>
+          </div>
+
+          <div class="field">
             <label for="reg-email">E-posta</label>
             <input class="input" id="reg-email" name="email" type="email" autocomplete="email" required />
           </div>
