@@ -425,8 +425,9 @@
     if (cfg.BRAND_COLOR) {
       document.documentElement.style.setProperty('--brand', cfg.BRAND_COLOR);
     }
-    $$('[data-site-name]').forEach(function (n) { n.textContent = cfg.SITE_NAME || 'LGS Takip'; });
-    document.title = document.title.replace(/\{site\}/g, cfg.SITE_NAME || 'LGS Takip');
+    var name = cfg.SITE_NAME || 'LGS Takip';
+    $$('[data-site-name]').forEach(function (n) { n.textContent = name; });
+    if (name !== 'LGS Takip') document.title = document.title.replace(/LGS Takip/g, name);
   }
 
   applyBrand();
