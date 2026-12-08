@@ -378,6 +378,20 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
     return true;
   });
 
+  ok &= await run('panel: menüde tekrar eden bağlantı yok + sürüm etiketi', {
+    page: 'panel.html', url: 'panel.html', role: 'coach'
+  }, (w) => {
+    const side = w.document.querySelectorAll('.sidebar a[href="karsilastirma.html"]');
+    const bottom = w.document.querySelectorAll('.bottomnav a[href="karsilastirma.html"]');
+    if (side.length !== 1) return 'yan menüde karşılaştırma bağlantısı ' + side.length + ' adet';
+    if (bottom.length !== 1) return 'alt menüde karşılaştırma bağlantısı ' + bottom.length + ' adet';
+
+    const version = w.document.querySelector('[data-app-version]');
+    if (!version) return 'sürüm etiketi yok';
+    if (!/Sürüm \d{4}-/.test(version.textContent)) return 'sürüm metni beklenmedik: ' + version.textContent;
+    return true;
+  });
+
   ok &= await run('ekip: koç eğitimci listesini görür ve ekleyebilir', {
     page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'coach'
   }, async (w, body) => {

@@ -489,6 +489,25 @@
     var name = cfg.SITE_NAME || 'LGS Takip';
     $$('[data-site-name]').forEach(function (n) { n.textContent = name; });
     if (name !== 'LGS Takip') document.title = document.title.replace(/LGS Takip/g, name);
+
+    // Sürüm etiketi: bayat önbellek sorunlarını ayırt etmeyi kolaylaştırır
+    if (cfg.APP_VERSION) {
+      var text = 'Sürüm ' + cfg.APP_VERSION;
+      var slots = document.querySelectorAll('[data-app-version]');
+      if (slots.length) {
+        Array.prototype.forEach.call(slots, function (n) { n.textContent = text; });
+      } else {
+        var nav = document.querySelector('.sidebar .nav');
+        if (nav) {
+          var label = document.createElement('div');
+          label.className = 'nav-label';
+          label.setAttribute('data-app-version', '');
+          label.textContent = text;
+          nav.appendChild(label);
+        }
+      }
+    }
+    if (window.console && cfg.APP_VERSION) console.info('[lgs] sürüm', cfg.APP_VERSION);
   }
 
   applyBrand();

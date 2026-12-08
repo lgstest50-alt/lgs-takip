@@ -631,10 +631,13 @@
       '<p class="card-sub">OCR ile okumayı deneyebilirsiniz. İlk denemede yaklaşık 7 MB model indirilir; ' +
       'telefonda 20–60 saniye sürebilir. Sonuçlar mutlaka kontrol edilmeli.</p>' +
       '<div class="modal-actions">' +
+      '<button class="btn" data-close>Vazgeç</button>' +
       '<button class="btn" data-manual>Elle gir</button>' +
       '<button class="btn btn-primary" data-ocr>OCR ile dene</button>' +
       '</div>'
     );
+
+    box.querySelector('[data-close]').addEventListener('click', L.closeModal);
 
     box.querySelector('[data-manual]').addEventListener('click', function () {
       L.closeModal();

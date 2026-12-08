@@ -7,7 +7,7 @@
      - Supabase / CDN   : dokunulmaz (tarayıcı kendi kurallarıyla yönetir)
    ========================================================================== */
 
-var CACHE = 'lgs-takip-v2';
+var CACHE = 'lgs-takip-v3';
 
 var SHELL = [
   './',
