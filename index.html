@@ -29,15 +29,30 @@
 
       <div class="card">
         <div class="tabs" id="auth-tabs">
-          <button type="button" class="active" data-mode="login">Giriş yap</button>
-          <button type="button" data-mode="register">Hesap oluştur</button>
+          <button type="button" class="active" data-mode="code">Kod ile giriş</button>
+          <button type="button" data-mode="staff">Eğitimci girişi</button>
         </div>
 
         <div id="auth-error" class="form-error" hidden></div>
         <div id="auth-info" class="form-note" hidden></div>
 
-        <!-- Giriş -->
-        <form id="login-form" autocomplete="on">
+        <!-- Öğrenci / veli: tek kod -->
+        <form id="code-form" autocomplete="off">
+          <div class="field">
+            <label for="code-input">Görüntüleme kodu</label>
+            <input class="input" id="code-input" name="code" maxlength="8" inputmode="latin"
+                   autocomplete="off" autocapitalize="characters" spellcheck="false"
+                   placeholder="ÖRN: 7F3A9C2E" required
+                   style="text-align:center;font-size:22px;letter-spacing:6px;text-transform:uppercase;padding:14px" />
+            <span class="hint">
+              Öğretmeninizin verdiği 8 haneli kod. Anne ve baba aynı kodu kullanabilir.
+            </span>
+          </div>
+          <button class="btn btn-primary" type="submit" style="width:100%">Giriş yap</button>
+        </form>
+
+        <!-- Eğitimci: e-posta + şifre -->
+        <form id="login-form" autocomplete="on" hidden>
           <div class="field">
             <label for="login-email">E-posta</label>
             <input class="input" id="login-email" name="email" type="email" autocomplete="email" required />
@@ -49,50 +64,13 @@
           <button class="btn btn-primary" type="submit" style="width:100%">Giriş yap</button>
           <div class="auth-links">
             <a href="#" id="forgot-link">Şifremi unuttum</a>
-            <span class="card-sub">Öğrenci / veli / eğitimci</span>
+            <span class="card-sub">Eğitimci hesabı</span>
           </div>
-        </form>
-
-        <!-- Kayıt -->
-        <form id="register-form" autocomplete="on" hidden>
-          <div class="field">
-            <label for="reg-name">Ad soyad</label>
-            <input class="input" id="reg-name" name="full_name" autocomplete="name" required maxlength="120" />
-          </div>
-
-          <div class="role-pick" role="radiogroup" aria-label="Hesap türü">
-            <label><input type="radio" name="role" value="student" checked /> Öğrenci</label>
-            <label><input type="radio" name="role" value="parent" /> Veli</label>
-          </div>
-
-          <div class="field">
-            <label for="reg-code">Davet kodu <span class="hint">(varsa)</span></label>
-            <input class="input" id="reg-code" name="invite_code" maxlength="8" autocomplete="off"
-                   placeholder="ÖRN: A1B2C3"
-                   style="text-transform:uppercase;letter-spacing:2px;text-align:center" />
-            <span class="hint" id="reg-code-hint">
-              Öğretmeninizin verdiği <strong>veli</strong> kodu. Kodunuz yoksa boş bırakın.
-            </span>
-          </div>
-
-          <div class="field">
-            <label for="reg-email">E-posta</label>
-            <input class="input" id="reg-email" name="email" type="email" autocomplete="email" required />
-          </div>
-          <div class="field">
-            <label for="reg-password">Şifre</label>
-            <input class="input" id="reg-password" name="password" type="password" autocomplete="new-password" minlength="6" required />
-            <span class="hint">En az 6 karakter.</span>
-          </div>
-          <button class="btn btn-primary" type="submit" style="width:100%">Hesap oluştur</button>
-          <p class="card-sub" style="margin-top:12px">
-            Öğretmen / koç hesapları sistem yöneticisi tarafından tanımlanır.
-          </p>
         </form>
       </div>
 
       <p class="card-sub" style="text-align:center;margin-top:16px">
-        Öğrenci ve veli hesapları salt okunurdur; veri girişini eğitimciler yapar.
+        Eğitimci hesapları okul yöneticisi tarafından açılır.
       </p>
       <p class="card-sub" style="text-align:center;margin-top:6px;font-size:11px">
         <span data-app-version></span>

@@ -145,7 +145,9 @@
     if (/Email not confirmed/i.test(msg)) return 'E-posta adresi doğrulanmamış. Gelen kutunuzu kontrol edin.';
     if (/User already registered/i.test(msg)) return 'Bu e-posta adresi zaten kayıtlı.';
     if (/Password should be at least/i.test(msg)) return 'Şifre en az 6 karakter olmalı.';
-    if (/invalid_code/i.test(msg)) return 'Davet kodu geçersiz ya da daha önce kullanılmış.';
+    if (/invalid_code/i.test(msg)) return 'Kod geçersiz. Kontrol edip yeniden deneyin.';
+    if (/too_many_attempts/i.test(msg)) return 'Çok fazla yanlış deneme. 15 dakika sonra tekrar deneyin.';
+    if (/not_authenticated/i.test(msg)) return 'Oturum bulunamadı, sayfayı yenileyip tekrar deneyin.';
     if (/forbidden/i.test(msg)) return 'Bu işlem için yetkiniz yok.';
     if (/too_many_questions/i.test(msg)) return 'Doğru + yanlış + boş toplamı, dersin soru sayısını aşıyor.';
     if (/invalid_exam_type/i.test(msg)) return 'Geçersiz sınav türü.';
@@ -192,6 +194,14 @@
 
     signIn: async function (email, password) {
       var res = await db.auth.signInWithPassword({ email: email.trim(), password: password });
+      if (res.error) throw res.error;
+      cache.me = undefined;
+      return res.data;
+    },
+
+    signInAnonymously: async function () {
+      if (!db) throw new Error('setup-required');
+      var res = await db.auth.signInAnonymously();
       if (res.error) throw res.error;
       cache.me = undefined;
       return res.data;
@@ -455,6 +465,18 @@
         study_minutes: payload.study_minutes || 0,
         note: payload.note || null
       }, { onConflict: 'student_id,log_date' }).select('*').single();
+      if (res.error) throw res.error;
+      return res.data;
+    },
+
+    redeemCode: async function (code) {
+      var res = await db.rpc('redeem_student_code', { p_code: code });
+      if (res.error) throw res.error;
+      return res.data;
+    },
+
+    rotateViewerCode: async function (studentId) {
+      var res = await db.rpc('rotate_viewer_code', { p_student: studentId });
       if (res.error) throw res.error;
       return res.data;
     },

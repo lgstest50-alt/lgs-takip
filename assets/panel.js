@@ -44,8 +44,11 @@
 
   /* ------------------------------------------------------------- ortak */
   function paintIdentity() {
-    h.$$('[data-user-name]').forEach(function (n) { n.textContent = me.full_name || me.email || 'Kullanıcı'; });
-    h.$$('[data-user-role]').forEach(function (n) { n.textContent = h.roleLabel(me.role); });
+    var displayName = me.full_name || me.email || 'Görüntüleyici';
+    h.$$('[data-user-name]').forEach(function (n) { n.textContent = displayName; });
+    h.$$('[data-user-role]').forEach(function (n) {
+      n.textContent = h.isStaff(me.role) ? h.roleLabel(me.role) : 'Görüntüleyici';
+    });
     h.$$('[data-user-initials]').forEach(function (n) { n.textContent = h.initials(me.full_name || me.email); });
     h.$$('[data-staff-only]').forEach(function (n) { n.hidden = !h.isStaff(me.role); });
     h.$$('[data-viewer-only]').forEach(function (n) { n.hidden = h.isStaff(me.role); });
@@ -234,17 +237,30 @@
   }
 
   function openCodesModal(student) {
-    L.modal(
-      '<h2>Davet kodları</h2>' +
-      '<p class="card-sub">' + h.esc(student.full_name) + ' için bağlantı kodları.</p>' +
-      '<div class="field"><label>Veli kodu</label>' +
-        '<input class="input num" readonly value="' + h.esc(student.parent_invite_code) + '" style="font-size:20px;letter-spacing:3px;text-align:center" />' +
-        '<span class="hint">Veli, kendi hesabıyla giriş yapıp bu kodu girer.</span></div>' +
-      '<div class="field"><label>Öğrenci kodu</label>' +
-        '<input class="input num" readonly value="' + h.esc(student.student_invite_code) + '" style="font-size:20px;letter-spacing:3px;text-align:center" />' +
-        '<span class="hint">Öğrenci, kendi hesabıyla giriş yapıp bu kodu girer.</span></div>' +
-      '<div class="modal-actions"><button class="btn btn-primary" data-close>Tamam</button></div>'
-    ).querySelector('[data-close]').addEventListener('click', L.closeModal);
+    var code = student.viewer_code || '—';
+    var box = L.modal(
+      '<h2>Görüntüleme kodu</h2>' +
+      '<p class="card-sub">' + h.esc(student.full_name) + ' için tek kod. Öğrenci ve veli aynı kodu kullanır.</p>' +
+      '<div class="field"><label>Kod</label>' +
+      '<input class="input num" readonly value="' + h.esc(code) + '" ' +
+      'style="text-align:center;font-size:24px;letter-spacing:6px" /></div>' +
+      '<p class="card-sub">Kodu bilen herkes bu öğrencinin verilerini görüntüleyebilir. ' +
+      'Kodu yenilerseniz eski cihazların erişimi düşer.</p>' +
+      '<div class="modal-actions">' +
+      '<button class="btn" data-copy>Kopyala</button>' +
+      '<button class="btn btn-primary" data-close>Tamam</button></div>'
+    );
+
+    box.querySelector('[data-close]').addEventListener('click', L.closeModal);
+
+    box.querySelector('[data-copy]').addEventListener('click', async function () {
+      try {
+        await navigator.clipboard.writeText(code);
+        L.toast('Kod kopyalandı.', 'ok');
+      } catch (err) {
+        L.toast('Kopyalanamadı; kodu elle seçin.', 'err');
+      }
+    });
   }
 
   async function allExams() {
@@ -381,37 +397,15 @@
     return s ? s.name.split(' ')[0] : code;
   }
 
-  /* Bağlantı ekranı: henüz öğrenci/veli eşleşmesi yok */
+  /* Erişimi olmayan (ya da kodu yenilenmiş) görüntüleyici */
   function renderLinkScreen() {
-    var isParent = me.role === 'parent';
     content.innerHTML =
-      '<div class="card" style="max-width:560px;margin:40px auto">' +
-      '<div class="empty" style="padding-top:8px"><div class="big">🔗</div>' +
-      '<h2>Hesabınızı bağlayın</h2>' +
-      '<p>' + (isParent
-        ? 'Öğretmeninizin verdiği <strong>veli davet kodunu</strong> girin.'
-        : 'Öğretmeninizin verdiği <strong>öğrenci davet kodunu</strong> girin.') + '</p></div>' +
-      '<form id="link-form">' +
-      '<div class="field"><label>Davet kodu</label>' +
-      '<input class="input num" name="code" maxlength="8" placeholder="ÖRN: A1B2C3" autocomplete="off" ' +
-      'style="text-align:center;font-size:22px;letter-spacing:5px;text-transform:uppercase" required /></div>' +
-      '<button class="btn btn-primary" type="submit" style="width:100%">Bağlan</button>' +
-      '</form></div>';
-
-    h.$('#link-form').addEventListener('submit', async function (e) {
-      e.preventDefault();
-      var code = String(new FormData(e.target).get('code') || '').trim();
-      var btn = e.target.querySelector('[type=submit]');
-      btn.disabled = true;
-      try {
-        if (isParent) await L.data.linkParent(code);
-        else await L.data.linkStudent(code);
-        L.toast('Hesabınız bağlandı.', 'ok');
-        await viewerView();
-      } catch (err) {
-        btn.disabled = false;
-        L.toast(L.humanError(err), 'err');
-      }
-    });
+      '<div class="card" style="max-width:520px;margin:40px auto">' +
+      '<div class="empty" style="padding-top:8px"><div class="big">🔑</div>' +
+      '<h2>Görüntüleme kodu gerekli</h2>' +
+      '<p class="card-sub">Bu cihazın bir öğrenciye erişimi yok. ' +
+      'Öğretmeninizin verdiği 8 haneli kodu girin.</p>' +
+      '<a class="btn btn-primary" href="index.html">Kod gir</a>' +
+      '</div></div>';
   }
 })();

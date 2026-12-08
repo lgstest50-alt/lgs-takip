@@ -1,5 +1,7 @@
 /* ==========================================================================
-   LGS Gelişim Takip — giriş / kayıt ekranı
+   LGS Gelişim Takip — giriş ekranı
+   • Öğrenci/veli: tek görüntüleme kodu (e-posta/şifre yok)
+   • Eğitimci: e-posta + şifre
    ========================================================================== */
 (function () {
   'use strict';
@@ -23,14 +25,32 @@
     }
 
     bindTabs();
-    bindLogin();
-    bindRegister();
+    bindCodeForm();
+    bindStaffForm();
     bindForgot();
 
-    // Zaten oturum varsa panele geç
-    L.auth.session().then(function (session) {
-      if (session) location.replace('panel.html');
-    }).catch(function () { /* sessiz: giriş ekranında kal */ });
+    resumeSession();
+  }
+
+  /* Oturum zaten varsa doğru sayfaya gönder */
+  async function resumeSession() {
+    try {
+      var session = await L.auth.session();
+      if (!session) return;
+
+      var me = await L.auth.me();
+      if (me && h.isStaff(me.role)) {
+        location.replace('panel.html');
+        return;
+      }
+
+      var access = await L.db.from('viewer_access').select('student_id').limit(1);
+      if (!access.error && access.data && access.data.length) {
+        location.replace('panel.html');
+      }
+    } catch (err) {
+      /* giriş ekranında kal */
+    }
   }
 
   function bindTabs() {
@@ -40,8 +60,8 @@
         h.$$('#auth-tabs [data-mode]').forEach(function (b) {
           b.classList.toggle('active', b === btn);
         });
-        h.$('#login-form').hidden = mode !== 'login';
-        h.$('#register-form').hidden = mode !== 'register';
+        h.$('#code-form').hidden = mode !== 'code';
+        h.$('#login-form').hidden = mode !== 'staff';
         hideMessages();
       });
     });
@@ -64,13 +84,50 @@
     errorBox.hidden = true;
   }
 
-  function bindLogin() {
-    var form = h.$('#login-form');
-    form.addEventListener('submit', async function (e) {
-      e.preventDefault();
+  /* ------------------------------------------------------- kod ile giriş */
+  function bindCodeForm() {
+    var form = h.$('#code-form');
+    var input = h.$('#code-input');
+
+    input.addEventListener('input', function () {
+      input.value = input.value.toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 8);
+    });
+
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
       hideMessages();
+
+      var code = String(input.value || '').trim().toUpperCase();
+      if (code.length !== 8) {
+        showError('Kod 8 karakter olmalı. Öğretmeninizin verdiği kodu kontrol edin.');
+        return;
+      }
+
       var btn = form.querySelector('[type=submit]');
       btn.disabled = true;
+
+      try {
+        var session = await L.auth.session();
+        if (!session) await L.auth.signInAnonymously();
+        await L.data.redeemCode(code);
+        location.replace('panel.html');
+      } catch (err) {
+        btn.disabled = false;
+        showError(L.humanError(err));
+      }
+    });
+  }
+
+  /* ---------------------------------------------------- eğitimci girişi */
+  function bindStaffForm() {
+    var form = h.$('#login-form');
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      hideMessages();
+
+      var btn = form.querySelector('[type=submit]');
+      btn.disabled = true;
+
       var data = new FormData(form);
       try {
         await L.auth.signIn(String(data.get('email') || ''), String(data.get('password') || ''));
@@ -82,92 +139,19 @@
     });
   }
 
-  function bindRegister() {
-    var form = h.$('#register-form');
-
-    // Rol seçimine göre davet kodu ipucunu güncelle
-    function syncCodeHint() {
-      var checked = form.querySelector('input[name="role"]:checked');
-      var role = checked ? checked.value : 'student';
-      var hint = h.$('#reg-code-hint');
-      if (hint) {
-        hint.innerHTML = role === 'parent'
-          ? 'Öğretmeninizin verdiği <strong>veli</strong> kodu. Kodunuz yoksa boş bırakın.'
-          : 'Öğretmeninizin verdiği <strong>öğrenci</strong> kodu. Kodunuz yoksa boş bırakın.';
-      }
-    }
-    form.querySelectorAll('input[name="role"]').forEach(function (r) {
-      r.addEventListener('change', syncCodeHint);
-    });
-    syncCodeHint();
-
-    form.addEventListener('submit', async function (e) {
-      e.preventDefault();
-      hideMessages();
-      var btn = form.querySelector('[type=submit]');
-      var data = new FormData(form);
-
-      var password = String(data.get('password') || '');
-      if (password.length < 6) {
-        showError('Şifre en az 6 karakter olmalı.');
-        return;
-      }
-
-      btn.disabled = true;
-      var role = String(data.get('role') || 'student');
-      var code = String(data.get('invite_code') || '').trim();
-
-      try {
-        var result = await L.auth.signUp({
-          email: String(data.get('email') || ''),
-          password: password,
-          fullName: String(data.get('full_name') || ''),
-          role: role
-        });
-
-        if (result.session) {
-          if (!code) {
-            location.replace('panel.html');
-            return;
-          }
-
-          // Kod verildiyse hesabı hemen öğrenciye bağla
-          try {
-            if (role === 'parent') await L.data.linkParent(code);
-            else await L.data.linkStudent(code);
-            L.toast('Hesap açıldı ve öğrenciye bağlandı.', 'ok');
-          } catch (linkErr) {
-            L.toast('Hesap açıldı; kod bağlanamadı: ' + L.humanError(linkErr), 'err');
-          }
-          setTimeout(function () { location.replace('panel.html'); }, 1300);
-        } else {
-          btn.disabled = false;
-          showInfo('Hesap oluşturuldu. E-posta adresinize gönderilen doğrulama bağlantısına tıklayıp giriş yapın.');
-          form.hidden = true;
-          h.$('#login-form').hidden = false;
-          h.$$('#auth-tabs [data-mode]').forEach(function (b) {
-            b.classList.toggle('active', b.getAttribute('data-mode') === 'login');
-          });
-        }
-      } catch (err) {
-        btn.disabled = false;
-        showError(L.humanError(err));
-      }
-    });
-  }
-
+  /* --------------------------------------------------- şifre sıfırlama */
   function bindForgot() {
     var link = h.$('#forgot-link');
     if (!link) return;
 
-    link.addEventListener('click', function (e) {
-      e.preventDefault();
+    link.addEventListener('click', function (event) {
+      event.preventDefault();
       hideMessages();
 
       var currentEmail = (h.$('#login-email') || {}).value || '';
       var box = L.modal(
         '<h2>Şifre sıfırlama</h2>' +
-        '<p class="card-sub">Hesabınızın e-posta adresini girin. Sıfırlama bağlantısı e-postanıza gönderilir.</p>' +
+        '<p class="card-sub">Eğitimci hesabınızın e-posta adresini girin. Sıfırlama bağlantısı gönderilir.</p>' +
         '<div class="field"><label>E-posta</label>' +
         '<input class="input" name="email" type="email" autocomplete="email" required value="' + h.esc(currentEmail) + '" /></div>' +
         '<div class="form-error" id="reset-error" hidden></div>' +
@@ -202,5 +186,4 @@
       });
     });
   }
-
 })();

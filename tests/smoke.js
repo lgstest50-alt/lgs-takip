@@ -30,7 +30,7 @@ const STUDENT = {
   id: 's1', full_name: 'Elif Yılmaz', school: 'Atatürk Ortaokulu', grade: 8,
   target_school: 'Fen Lisesi', profile_id: null, parent_profile_id: 'u1',
   coach_profile_id: 'c1', parent_invite_code: 'ABC123', student_invite_code: 'XYZ789',
-  exam_year: 2026, is_active: true
+  exam_year: 2026, is_active: true, viewer_code: 'TEST1234'
 };
 
 const EXAM = {
@@ -55,6 +55,7 @@ function makeDb(opts) {
     notes: optsDefault.notes,
     goals: optsDefault.goals,
     study_logs: optsDefault.logs,
+    viewer_access: [],
     student_teachers: [
       { student_id: 's1', teacher_id: 'u1', is_owner: true, teacher: { full_name: 'Veli Kişi', role: 'coach' } },
       { student_id: 's1', teacher_id: 'c1', is_owner: false, teacher: { full_name: 'Koç Kişi', role: 'coach' } }
@@ -128,6 +129,8 @@ function makeDb(opts) {
     rpc(name, args) {
       client.__calls = client.__calls || [];
       client.__calls.push({ name, args });
+      if (name === 'redeem_student_code') return Promise.resolve({ data: 's1', error: null });
+      if (name === 'rotate_viewer_code') return Promise.resolve({ data: 'ZZZZ9999', error: null });
       return Promise.resolve({ data: 'x', error: null });
     },
     auth: {
@@ -136,6 +139,10 @@ function makeDb(opts) {
         error: null
       }),
       signInWithPassword: async () => ({ data: {}, error: null }),
+      signInAnonymously: async () => {
+        (client.__calls = client.__calls || []).push({ name: 'signInAnonymously', args: {} });
+        return { data: { user: { id: 'anon-1' }, session: {} }, error: null };
+      },
       signUp: async () => ({ data: {}, error: null }),
       signOut: async () => ({ error: null }),
       resetPasswordForEmail: async (email, options) => {
@@ -157,7 +164,7 @@ function makeDb(opts) {
   return client;
 }
 
-async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
+async function run(name, { page, url, role, dbOpts, skipConfigure, ignoreNavigation }, check) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', (e) => errors.push('jsdomError: ' + e.message));
@@ -203,13 +210,16 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
   const body = w.document.body.textContent.replace(/\s+/g, ' ');
   const result = await check(w, body);
 
-  const failed = (result !== true) || errors.length > 0;
+  const relevantErrors = ignoreNavigation
+    ? errors.filter((e) => !/navigation/i.test(e))
+    : errors;
+  const failed = (result !== true) || relevantErrors.length > 0;
   console.log((failed ? 'FAIL' : 'PASS') + '  ' + name);
   if (result !== true) {
     console.log('   içerik: ' + result);
     console.log('   body: ' + body.slice(0, 260));
   }
-  if (errors.length) errors.slice(0, 5).forEach((e) => console.log('   ' + e));
+  if (relevantErrors.length) relevantErrors.slice(0, 5).forEach((e) => console.log('   ' + e));
 
   w.close();
   return !failed;
@@ -236,7 +246,7 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
 
   ok &= await run('panel: bağlantısız veli davet kodu ekranı', {
     page: 'panel.html', url: 'panel.html', role: 'parent', dbOpts: { students: [], exams: [] }
-  }, (w, body) => body.includes('Hesabınızı bağlayın') || 'bağlantı ekranı yok');
+  }, (w, body) => body.includes('Görüntüleme kodu gerekli') || 'erişim yok ekranı çıkmadı');
 
   ok &= await run('detay: genel sekmesi', {
     page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'coach'
@@ -609,6 +619,69 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
 
     return true;
   });
+
+  ok &= await run('kod ile giriş: anonim oturum + kod doğrulama', {
+    page: 'index.html', url: 'index.html', role: 'parent',
+    dbOpts: { noSession: true }, ignoreNavigation: true
+  }, async (w) => {
+    const tick = () => new Promise((r) => setTimeout(r, 60));
+
+    const form = w.document.querySelector('#code-form');
+    const input = w.document.querySelector('#code-input');
+    if (!form || !input) return 'kod formu yok';
+
+    input.value = 'abcd1234';
+    form.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+    await tick();
+
+    const calls = w.supabase.__db.__calls || [];
+    if (!calls.some((c) => c.name === 'signInAnonymously')) return 'anonim oturum açılmadı';
+    const redeem = calls.filter((c) => c.name === 'redeem_student_code');
+    if (!redeem.length) return 'kod doğrulanmadı';
+    if (redeem[0].args.p_code !== 'ABCD1234') return 'kod büyük harfe çevrilmedi: ' + redeem[0].args.p_code;
+    return true;
+  });
+
+  ok &= await run('kod ile giriş: kısa kod reddedilir', {
+    page: 'index.html', url: 'index.html', role: 'parent',
+    dbOpts: { noSession: true }, ignoreNavigation: true
+  }, async (w) => {
+    const form = w.document.querySelector('#code-form');
+    w.document.querySelector('#code-input').value = 'ABC';
+    form.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 40));
+
+    const calls = w.supabase.__db.__calls || [];
+    if (calls.some((c) => c.name === 'redeem_student_code')) return 'kısa kod yine de gönderildi';
+    const err = w.document.querySelector('#auth-error');
+    if (!err || err.hidden) return 'hata mesajı gösterilmedi';
+    return true;
+  });
+
+  ok &= await run('görüntüleme kodu: koç kodu görür ve yenileyebilir', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'coach'
+  }, async (w, body) => {
+    const tick = () => new Promise((r) => setTimeout(r, 60));
+
+    if (!body.includes('Görüntüleme kodu')) return 'kod kartı yok';
+    if (!body.includes('TEST1234')) return 'kod gösterilmiyor';
+
+    const rotate = w.document.querySelector('#rotate-viewer-code');
+    if (!rotate) return 'kodu yenile butonu yok';
+
+    w.confirm = () => true;
+    rotate.click();
+    await tick();
+
+    const calls = (w.supabase.__db.__calls || []).filter((c) => c.name === 'rotate_viewer_code');
+    if (!calls.length) return 'kodu yenile çağrılmadı';
+    if (calls[0].args.p_student !== 's1') return 'yanlış öğrenci: ' + calls[0].args.p_student;
+    return true;
+  });
+
+  ok &= await run('görüntüleme kodu: veliye kod kartı gösterilmez', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'parent'
+  }, (w) => (w.document.querySelector('#rotate-viewer-code') === null) || 'veliye kodu yenile butonu görünmüş');
 
   console.log(ok ? '\nTÜM TESTLER GEÇTİ' : '\nBAZI TESTLER BAŞARISIZ');
   process.exit(ok ? 0 : 1);

@@ -184,6 +184,7 @@
       '</div>';
 
     html += teamCard();
+    html += viewerCodeCard();
 
     content.innerHTML = html;
 
@@ -196,6 +197,56 @@
     if (logs.length) window.LGSCharts.studyBars(h.$('#c-study'), logs);
     bindQuickLog();
     bindTeamCard();
+    bindViewerCode();
+  }
+
+  /* Görüntüleme kodu (öğrenci + veli tek kod) */
+  function viewerCodeCard() {
+    if (!h.isStaff(me.role)) return '';
+    var code = student.viewer_code || '—';
+
+    return '<div class="card" style="margin-top:16px">' +
+      '<div class="card-head"><h2>Görüntüleme kodu</h2>' +
+      '<span class="card-sub">öğrenci ve veli aynı kodu kullanır</span>' +
+      '<div class="spacer"></div>' +
+      '<button class="btn btn-sm" id="copy-viewer-code">Kopyala</button>' +
+      '<button class="btn btn-sm btn-danger" id="rotate-viewer-code">Kodu yenile</button></div>' +
+      '<code class="num" style="font-size:26px;letter-spacing:8px;font-weight:700">' +
+      h.esc(code) + '</code>' +
+      '<p class="card-sub" style="margin-top:10px">Kodu bilen herkes bu öğrencinin verilerini görüntüleyebilir. ' +
+      'Kodu yenilerseniz eski cihazların erişimi düşer.</p>' +
+      '</div>';
+  }
+
+  function bindViewerCode() {
+    var copyBtn = h.$('#copy-viewer-code');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async function () {
+        try {
+          await navigator.clipboard.writeText(student.viewer_code || '');
+          L.toast('Kod kopyalandı.', 'ok');
+        } catch (err) {
+          L.toast('Kopyalanamadı; kodu elle seçin.', 'err');
+        }
+      });
+    }
+
+    var rotateBtn = h.$('#rotate-viewer-code');
+    if (rotateBtn) {
+      rotateBtn.addEventListener('click', async function () {
+        if (!confirm('Kod yenilensin mi?\n\nEski kodla giren cihazların erişimi düşer; yeni kodu aileye iletmeniz gerekir.')) return;
+        rotateBtn.disabled = true;
+        try {
+          var code = await L.data.rotateViewerCode(studentId);
+          student.viewer_code = code;
+          L.toast('Yeni kod: ' + code, 'ok');
+          await reload();
+        } catch (err) {
+          rotateBtn.disabled = false;
+          L.toast(L.humanError(err), 'err');
+        }
+      });
+    }
   }
 
   /* ------------------------------------------------------- eğitim ekibi */

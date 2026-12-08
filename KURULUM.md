@@ -54,7 +54,15 @@ select tablename, rowsecurity
 - **Confirm email:** MVP için **kapatın** (kayıt sonrası doğrudan giriş).
   Kurumsal kullanımda açık bırakın; o zaman kullanıcı e-postasındaki bağlantıya tıklamalıdır.
 
-### 3.2 URL yapılandırması
+### 3.2 Anonim giriş (kod ile giriş için ZORUNLU)
+
+**Authentication → Sign In / Providers → Anonymous sign-ins** → **açık** → Save.
+
+Öğrenci ve veli e-posta/şifre kullanmaz; kod girdiğinde cihazda anonim bir oturum
+açılır ve yalnızca o öğrenciyi okuma yetkisi verilir. Bu ayar kapalıysa kod girişi
+"Anonymous sign-ins are disabled" hatası verir.
+
+### 3.3 URL yapılandırması
 
 **Authentication → URL Configuration**
 
@@ -92,39 +100,35 @@ window.LGS_CONFIG = {
 
 ## 5) İlk eğitimci (koç) hesabını oluşturun
 
-Öğretmen/koç hesapları kendi kendine kayıt olamaz — güvenlik gereği.
+Sitede kayıt formu **yoktur** — hesaplar yönetici tarafından açılır.
 
-1. Sitede **Hesap oluştur** → bir hesap açın (rol: Öğrenci, sorun değil)
-2. **SQL Editor**'de:
+1. Supabase → **Authentication → Users → Add user**
+2. E-posta + şifre girin, **Auto Confirm User** işaretli olsun
+3. **SQL Editor**'de rolünü yükseltin:
 
 ```sql
 update public.profiles
-   set role = 'coach',                       -- 'teacher' veya 'coach'
+   set role = 'coach',                       -- 'teacher', 'coach' veya 'admin'
        full_name = 'Adınız Soyadınız'
  where id = (select id from auth.users where email = 'siz@ornek.com');
 ```
 
-3. Siteden **çıkış yapıp yeniden giriş yapın** (JWT rolü yenilenmeli)
-4. Panelde artık **“+ Öğrenci ekle”** görünür
+4. Sitede **Eğitimci girişi** sekmesinden giriş yapın
 
-`admin` rolü (kullanıcı yönetimi) için aynı komutla `role = 'admin'`.
-
----
+> `handle_new_user` tetikleyicisi profil satırını otomatik oluşturur.
+> Yeni eğitimciler için de aynı yol izlenir.
 
 ## 6) İlk akış testi
 
-1. Koç hesabıyla → **+ Öğrenci ekle** → ad, okul, hedef lise
-2. Açılan penceredeki **veli kodu** ve **öğrenci kodunu** not edin
-3. Öğrenciye **deneme girme**:
-   - Öğrenci satırından detay → **Denemeler** → **+ Yeni deneme**
-   - Ders ders doğru/yanlış/boş girin; net otomatik hesaplanır (yanlış ÷ 3)
-   - **Kaydet** → kartlar ve grafikler güncellenir
-4. **Konular** sekmesinden birkaç konuyu "Tekrar gerekli" işaretleyin
-5. Gizli pencerede **veli hesabı** açın:
-   - **Hesap oluştur** → rol **Veli** → *Davet kodu* alanına **veli kodunu** yazın (tek adımda bağlanır)
-   - Kodu boş bıraktıysanız giriş sonrası paneldeki **"Hesabınızı bağlayın"** ekranından girebilirsiniz
+1. Eğitimci olarak giriş → **+ Öğrenci ekle**
+2. Öğrenci satırındaki **Kod** düğmesi → **8 haneli görüntüleme kodu**
+3. Deneme gir: öğrenci adı → **Denemeler → + Yeni deneme** (ya da PDF/OCR)
+4. Gizli pencerede siteyi açın → **Kod ile giriş** → kodu girin
+5. Öğrenci/veli görünümü açılır: özet, grafikler, denemeler, konular, notlar (salt okunur)
+6. Aynı kodla ikinci bir cihazdan da girilebilir
 
----
+**Kod yenileme:** öğrenci detayı → **Genel → Görüntüleme kodu → Kodu yenile**.
+Eski kodla giren tüm cihazların erişimi düşer.
 
 ## 7) Vercel'e deploy
 
@@ -255,8 +259,12 @@ fonksiyonu/tabloyu değiştirir; mevcut veriler korunur.
 |---|---|
 | `2026-12-06-save-exam-edit.sql` | `save_exam` fonksiyonuna `p_exam_id` ekler (deneme düzenleme) |
 | `2026-12-08-student-teachers.sql` | Çoklu eğitimci: `student_teachers` tablosu + yetki politikaları |
+| `2026-12-08-viewer-codes.sql` | Kod ile giriş: `viewer_code`, `viewer_access`, deneme sayacı |
 
 Alternatif: `schema.sql` dosyasının tamamı da idempotenttir, baştan çalıştırılabilir.
+
+> **Sıra önemli:** `viewer-codes` dosyasını çalıştırmadan önce
+> **Anonymous sign-ins** ayarını açın, sonra SQL'i çalıştırın.
 
 ## 10) Sorun giderme
 

@@ -29,7 +29,9 @@
 | K5 | PDF okuma **tarayıcı tarafı** (pdf.js) | Secret yok, sunucu maliyeti yok | ✅ |
 | K6 | OCR kapsam dışı (v1) | Vercel'de ağır; taranmış PDF'te elle giriş | ⏳ v2 |
 | K7 | Öğretmen/koç hesabı **kendi kendine açılamaz** | Yetki yükseltmesini engeller | ✅ |
-| K8 | Veli-öğrenci eşleşmesi **davet kodu** ile | Basit, e-posta altyapısı gerekmez | ✅ |
+| K8 | Öğrenci + veli için **tek görüntüleme kodu** (e-posta/şifre yok) | Aile için sıfır sürtünme; yazma yetkisi eğitimcide kalır | ✅ |
+| K11 | Kodla girişte **anonim oturum + `viewer_access`** | RLS korunur, tarayıcıda secret yok | ✅ |
+| K12 | Kod 8 hane + 5 yanlışta 15 dk kilit + "kodu yenile" | Kaba kuvvet ve kod sızmasına karşı | ✅ |
 | K9 | Net formülü **doğru − yanlış/3** | LGS'de 3 yanlış 1 doğruyu götürür (önceki tasarımdaki /4 yanlıştı) | ✅ |
 | K10 | Tahmini puan = 100 + 400 × (ağırlıklı net / 270) | Resmî formül standart puana dayanır; bu bir **tahmindir** | ✅ |
 
@@ -69,6 +71,8 @@
 - [x] OCR — taranmış PDF'ler için Tesseract.js (tarayıcıda, ~2 MB model)
 - [x] PDF ayrıştırıcı sağlamlaştırma — soru sayısı sütunu, birleşik satırlar, Türkçe büyük İ
 - [x] Çoklu eğitimci — `student_teachers` ekibi, kurucu/üye ayrımı
+- [x] Kod ile giriş — öğrenci/veli tek kod, eğitimci e-posta+şifre
+- [x] Kodu yenileme — eski cihazların erişimini düşürür
 - [x] PWA (manifest + service worker + ikonlar), mobil alt menü
 - [x] Vercel yapılandırması + güvenlik başlıkları
 - [x] Kurulum dokümanı
@@ -117,6 +121,7 @@ lgs-takip/
 | `profiles` | Kullanıcı + rol | Kendi adı/telefonu; rol değiştirilemez |
 | `students` | Öğrenci kaydı, davet kodları | Ekip üyesi, admin |
 | `student_teachers` | Öğrencinin eğitim ekibi (kurucu + üyeler) | Kurucu ekler/çıkarır |
+| `viewer_access` | Hangi cihaz hangi öğrenciyi görüyor | Yalnızca RPC (kod) ile |
 | `subjects` / `topics` | Ders ve konu referansı | Yalnızca şema (seed) |
 | `exams` / `exam_results` | Deneme + ders sonuçları | Koç, admin |
 | `student_topics` | Konu durumu | Koç, admin |
