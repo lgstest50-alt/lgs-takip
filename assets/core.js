@@ -293,7 +293,13 @@
       var res = await db.from('student_teachers')
         .select('*, teacher:profiles(full_name, role)')
         .eq('student_id', studentId);
-      if (res.error) throw res.error;
+
+      // Şema güncellemesi (student_teachers) henüz çalıştırılmadıysa
+      // sayfayı bozmamak için boş liste dön.
+      if (res.error) {
+        console.warn('[lgs] ekip listesi okunamadı:', res.error.message);
+        return [];
+      }
       return res.data || [];
     },
 
