@@ -503,16 +503,7 @@
       }
 
       if (!result.ok) {
-        var reason = result.reason === 'no-text-layer'
-          ? 'Bu PDF taranmış görüntü içeriyor (metin katmanı yok). OCR bu sürümde yok; verileri elle girin.'
-          : 'PDF\'te deneme tablosu tanınamadı. Verileri elle girin; isterseniz çıkan satırları kontrol edebilirsiniz.';
-        L.modal('<h2>PDF okunamadı</h2><p>' + h.esc(reason) + '</p>' +
-          '<div class="modal-actions"><button class="btn" data-close>Kapat</button>' +
-          '<button class="btn btn-primary" data-manual>Elle gir</button></div>')
-          .querySelector('[data-manual]').addEventListener('click', function () {
-            L.closeModal();
-            openExamModal();
-          });
+        offerOcr(file, result);
         return;
       }
 
@@ -520,6 +511,81 @@
       openExamModal(result.rows);
     });
     input.click();
+  }
+
+  /* Metin katmanı yoksa/okunamadıysa OCR öner */
+  function offerOcr(file, result) {
+    var reason = result.reason === 'no-text-layer'
+      ? 'Bu PDF taranmış görüntü içeriyor; seçilebilir metin yok.'
+      : 'PDF\'te deneme tablosu tanınamadı.';
+
+    var box = L.modal(
+      '<h2>PDF okunamadı</h2>' +
+      '<p>' + h.esc(reason) + '</p>' +
+      '<p class="card-sub">OCR ile okumayı deneyebilirsiniz. İlk denemede yaklaşık 7 MB model indirilir; ' +
+      'telefonda 20–60 saniye sürebilir. Sonuçlar mutlaka kontrol edilmeli.</p>' +
+      '<div class="modal-actions">' +
+      '<button class="btn" data-manual>Elle gir</button>' +
+      '<button class="btn btn-primary" data-ocr>OCR ile dene</button>' +
+      '</div>'
+    );
+
+    box.querySelector('[data-manual]').addEventListener('click', function () {
+      L.closeModal();
+      openExamModal();
+    });
+
+    box.querySelector('[data-ocr]').addEventListener('click', function () {
+      L.closeModal();
+      runOcr(file);
+    });
+  }
+
+  async function runOcr(file) {
+    var box = L.modal(
+      '<h2>OCR çalışıyor…</h2>' +
+      '<p class="card-sub" id="ocr-status">Hazırlanıyor…</p>' +
+      '<div style="height:8px;background:#eef0f6;border-radius:999px;overflow:hidden;margin-top:12px">' +
+      '<div id="ocr-bar" style="height:100%;width:0;background:var(--brand);transition:width .2s"></div></div>' +
+      '<p class="card-sub" style="margin-top:12px">Bu pencereyi kapatmayın.</p>'
+    );
+
+    var status = box.querySelector('#ocr-status');
+    var bar = box.querySelector('#ocr-bar');
+
+    function onProgress(p) {
+      var pct = Math.round(Math.max(0, Math.min(1, p.progress || 0)) * 100);
+      bar.style.width = pct + '%';
+      status.textContent = p.stage === 'ocr'
+        ? 'Sayfa ' + p.page + '/' + p.pages + ' okunuyor… %' + (p.detail || pct)
+        : 'Sayfa ' + p.page + '/' + p.pages + ' hazırlanıyor…';
+    }
+
+    try {
+      var result = await window.LGSPdf.ocr(file, onProgress);
+      L.closeModal();
+
+      if (result.ok) {
+        L.toast(result.rows.length + ' ders satırı bulundu, kontrol edin.', 'ok');
+        openExamModal(result.rows);
+        return;
+      }
+
+      var fail = L.modal(
+        '<h2>OCR tabloyu tanıyamadı</h2>' +
+        '<p>Daha net bir tarama deneyin (düz, iyi ışıklı, tüm sayfa görünür) ya da verileri elle girin.</p>' +
+        '<div class="modal-actions"><button class="btn" data-manual>Elle gir</button>' +
+        '<button class="btn btn-primary" data-close>Tamam</button></div>'
+      );
+      fail.querySelector('[data-close]').addEventListener('click', L.closeModal);
+      fail.querySelector('[data-manual]').addEventListener('click', function () {
+        L.closeModal();
+        openExamModal();
+      });
+    } catch (err) {
+      L.closeModal();
+      L.toast('OCR başarısız: ' + L.humanError(err), 'err');
+    }
   }
 
   /* ------------------------------------------------------------ KONULAR */

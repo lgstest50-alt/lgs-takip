@@ -1,35 +1,87 @@
 /* ==========================================================================
    LGS Gelişim Takip — deneme PDF'inden veri çıkarma (tarayıcı tarafı)
-   pdf.js CDN'den dinamik yüklenir; sunucu/secret gerekmez.
-   Not: Yalnızca METİN KATMANI olan PDF'lerde çalışır. Taranmış (görüntü)
-   PDF'ler için OCR gerekir — bu sürümde yok, kullanıcıya bilgi verilir.
+
+   1) Metin katmanı olan PDF'ler: pdf.js ile doğrudan okunur (hızlı, kesin).
+   2) Taranmış (görüntü) PDF'ler: Tesseract.js ile OCR (yavaş, ~7 MB model).
+      OCR sonucu her zaman kullanıcı onayına sunulur.
+
+   Dış servis/secret yok; her şey tarayıcıda çalışır.
    ========================================================================== */
 (function () {
   'use strict';
 
   var PDFJS_VERSION = '4.7.76';
-  var BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@' + PDFJS_VERSION + '/legacy/build/';
+  var PDF_BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@' + PDFJS_VERSION + '/legacy/build/';
 
+  var TESSERACT_SRC = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+  // "fast" modeli ~2 MB; "best" ~13 MB. Mobil için fast seçildi.
+  var TESSDATA_FAST = 'https://tessdata.projectnaptha.com/4.0.0_fast';
+
+  // Eşleştirme, Türkçe karakterler ASCII'ye indirgenmiş metin üzerinde yapılır:
+  // 'İ' tek başına /i/ bayrağıyla 'i' ile eşleşmez (Unicode basit katlama).
   var SUBJECT_PATTERNS = [
-    { code: 'turkce', re: /t[üu]rk[çc]e/i },
-    { code: 'matematik', re: /matematik|mat\.?/i },
-    { code: 'fen', re: /fen\s*bilimleri|fen\b/i },
-    { code: 'inkilap', re: /[iıİ]nk[iı]lap|t\.?\s*c\.?\s*[iıİ]nk/i },
-    { code: 'din', re: /din\s*k[üu]lt[üu]r[üu]/i },
-    { code: 'ingilizce', re: /[iİ]ngilizce|yabanc[ıi]\s*dil/i }
+    { code: 'turkce', re: /turkce/ },
+    { code: 'matematik', re: /matematik|mat\.?/ },
+    { code: 'fen', re: /fen\s*bilimleri|fen\b/ },
+    { code: 'inkilap', re: /inkilap|t\.?\s*c\.?\s*ink/ },
+    { code: 'din', re: /din\s*kultur/ },
+    { code: 'ingilizce', re: /ingilizce|yabanci\s*dil/ }
   ];
 
-  var cachedLib = null;
+  /* Türkçe karakterleri 1:1 ASCII'ye indirger; indeksler korunur. */
+  function normalizeLine(line) {
+    return String(line)
+      .replace(/[İIı]/g, 'i')
+      .replace(/[Şş]/g, 's')
+      .replace(/[Ğğ]/g, 'g')
+      .replace(/[Üü]/g, 'u')
+      .replace(/[Öö]/g, 'o')
+      .replace(/[Çç]/g, 'c')
+      .toLowerCase();
+  }
+
+  // Ders başına soru sayısı (supabase/schema.sql ile aynı olmalı)
+  var QUESTION_COUNT = {
+    turkce: 20, matematik: 20, fen: 20,
+    inkilap: 10, din: 10, ingilizce: 10
+  };
+
+  var cachedPdfJs = null;
+  var cachedTesseract = null;
+
+  /* ------------------------------------------------------------ yardımcı */
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var existing = document.querySelector('script[data-lgs-src="' + src + '"]');
+      if (existing) { resolve(); return; }
+
+      var script = document.createElement('script');
+      script.src = src;
+      script.async = true;
+      script.setAttribute('data-lgs-src', src);
+      script.onload = function () { resolve(); };
+      script.onerror = function () { reject(new Error('script-load-failed')); };
+      document.head.appendChild(script);
+    });
+  }
 
   async function loadPdfJs() {
-    if (cachedLib) return cachedLib;
-    var lib = await import(BASE + 'pdf.min.mjs');
-    lib.GlobalWorkerOptions.workerSrc = BASE + 'pdf.worker.min.mjs';
-    cachedLib = lib;
+    if (cachedPdfJs) return cachedPdfJs;
+    var lib = await import(PDF_BASE + 'pdf.min.mjs');
+    lib.GlobalWorkerOptions.workerSrc = PDF_BASE + 'pdf.worker.min.mjs';
+    cachedPdfJs = lib;
     return lib;
   }
 
-  /* PDF sayfalarını satır satır metne çevirir. */
+  async function loadTesseract() {
+    if (cachedTesseract) return cachedTesseract;
+    if (!window.Tesseract) await loadScript(TESSERACT_SRC);
+    if (!window.Tesseract) throw new Error('ocr-unavailable');
+    cachedTesseract = window.Tesseract;
+    return cachedTesseract;
+  }
+
+  /* --------------------------------------------------------- metin katmanı */
   async function extractLines(file) {
     var pdfjs = await loadPdfJs();
     var buffer = await file.arrayBuffer();
@@ -40,7 +92,6 @@
       var page = await doc.getPage(p);
       var content = await page.getTextContent();
 
-      // Aynı yükseklikteki parçaları birleştir
       var byY = {};
       content.items.forEach(function (item) {
         if (!item.str || !item.str.trim()) return;
@@ -67,47 +118,135 @@
     return lines;
   }
 
+  /* --------------------------------------------------------------- OCR */
+  async function ocrPdf(file, onProgress) {
+    var pdfjs = await loadPdfJs();
+    var buffer = await file.arrayBuffer();
+    var doc = await pdfjs.getDocument({ data: buffer, disableFontFace: true }).promise;
+    var Tesseract = await loadTesseract();
+
+    var pageCount = Math.min(doc.numPages, 2);
+    var lines = [];
+
+    for (var p = 1; p <= pageCount; p++) {
+      if (onProgress) onProgress({ stage: 'render', page: p, pages: pageCount, progress: (p - 1) / pageCount });
+
+      var page = await doc.getPage(p);
+      var viewport = page.getViewport({ scale: 2.2 });
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+
+      var context = canvas.getContext('2d');
+      await page.render({ canvasContext: context, viewport: viewport }).promise;
+
+      if (onProgress) onProgress({ stage: 'ocr', page: p, pages: pageCount, progress: (p - 1) / pageCount, detail: 0 });
+
+      var result = await Tesseract.recognize(canvas, 'eng', {
+        langPath: TESSDATA_FAST,
+        params: { preserve_interword_spaces: '1' },
+        logger: function (m) {
+          if (onProgress && m && m.status === 'recognizing text') {
+            onProgress({
+              stage: 'ocr', page: p, pages: pageCount,
+              progress: ((p - 1) + (m.progress || 0)) / pageCount,
+              detail: Math.round((m.progress || 0) * 100)
+            });
+          }
+        }
+      });
+
+      var text = (result && result.data && result.data.text) || '';
+      text.split(/\r?\n/).forEach(function (line) {
+        if (line && line.trim()) lines.push(line);
+      });
+
+      // Belleği serbest bırak
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+
+    doc.destroy();
+
+    var parsed = parseLines(lines);
+    return {
+      ok: parsed.rows.length > 0,
+      reason: parsed.rows.length ? null : 'not-recognized',
+      rows: parsed.rows,
+      unmatched: parsed.unmatched,
+      lines: lines
+    };
+  }
+
+  /* ------------------------------------------------------------ ayrıştırma */
   function numbersIn(text) {
     var out = [];
     var re = /(\d+(?:[.,]\d+)?)/g;
     var m;
-    while ((m = re.exec(text)) !== null) {
-      out.push(Number(m[1].replace(',', '.')));
-    }
+    while ((m = re.exec(text)) !== null) out.push(Number(m[1].replace(',', '.')));
     return out;
   }
 
-  /* Satırlardan ders sonuçlarını çıkarır. Kullanıcı önizlemede düzeltir. */
+  /* Soru sayısı sütununu atlayabilmek için toplamı sığan üçlüyü arar. */
+  function pickTriple(nums, maxTotal) {
+    for (var i = 0; i + 2 < nums.length; i++) {
+      var c = nums[i], w = nums[i + 1], b = nums[i + 2];
+      if (c + w + b <= maxTotal) return { correct: c, wrong: w, blank: b };
+    }
+    if (nums.length >= 3) {
+      return { correct: nums[0], wrong: nums[1], blank: nums[2] };
+    }
+    return null;
+  }
+
+  /* Bir satırda birden fazla ders olabilir (OCR sütunları birleştirebilir). */
   function parseLines(lines) {
     var found = {};
     var unmatched = [];
 
-    lines.forEach(function (line) {
-      var hit = null;
-      for (var i = 0; i < SUBJECT_PATTERNS.length; i++) {
-        if (SUBJECT_PATTERNS[i].re.test(line)) { hit = SUBJECT_PATTERNS[i]; break; }
-      }
-      if (!hit) return;
+    (lines || []).forEach(function (line) {
+      var norm = normalizeLine(line);
+      var hits = [];
 
-      var nums = numbersIn(line);
-      // Soru sayısı sütunu da yakalanabilir; en az 3 sayı aranır.
-      if (nums.length < 3) { unmatched.push(line); return; }
+      SUBJECT_PATTERNS.forEach(function (subject) {
+        var re = new RegExp(subject.re.source, 'g');
+        var match = re.exec(norm);
+        if (match) hits.push({ code: subject.code, index: match.index });
+      });
 
-      var correct = nums[0];
-      var wrong = nums[1];
-      var blank = nums[2];
+      if (!hits.length) return;
 
-      if (!isFinite(correct) || !isFinite(wrong) || !isFinite(blank)) {
-        unmatched.push(line);
-        return;
-      }
+      hits.sort(function (a, b) { return a.index - b.index; });
 
-      found[hit.code] = {
-        subject_code: hit.code,
-        correct: Math.round(correct),
-        wrong: Math.round(wrong),
-        blank: Math.round(blank)
-      };
+      // Aynı ders için birden fazla eşleşme varsa ilkini tut
+      var seen = {};
+      hits = hits.filter(function (hit) {
+        if (seen[hit.code]) return false;
+        seen[hit.code] = true;
+        return true;
+      });
+
+      var parsedAny = false;
+
+      hits.forEach(function (hit, i) {
+        var end = i + 1 < hits.length ? hits[i + 1].index : line.length;
+        var segment = line.slice(hit.index, end);
+        var nums = numbersIn(segment);
+        if (nums.length < 3) return;
+
+        var triple = pickTriple(nums, QUESTION_COUNT[hit.code] || 20);
+        if (!triple) return;
+
+        found[hit.code] = {
+          subject_code: hit.code,
+          correct: Math.round(triple.correct),
+          wrong: Math.round(triple.wrong),
+          blank: Math.round(triple.blank)
+        };
+        parsedAny = true;
+      });
+
+      if (!parsedAny) unmatched.push(line);
     });
 
     return {
@@ -116,16 +255,13 @@
     };
   }
 
+  /* --------------------------------------------------------------- akış */
   async function readFile(file) {
     var lines = await extractLines(file);
     var textLength = lines.join(' ').length;
 
     if (textLength < 40) {
-      return {
-        ok: false,
-        reason: 'no-text-layer',
-        lines: lines
-      };
+      return { ok: false, reason: 'no-text-layer', lines: lines };
     }
 
     var parsed = parseLines(lines);
@@ -138,5 +274,10 @@
     };
   }
 
-  window.LGSPdf = { readFile: readFile, extractLines: extractLines, parseLines: parseLines };
+  window.LGSPdf = {
+    readFile: readFile,
+    extractLines: extractLines,
+    ocr: ocrPdf,
+    parseLines: parseLines
+  };
 })();

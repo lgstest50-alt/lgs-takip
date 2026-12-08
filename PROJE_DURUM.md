@@ -66,6 +66,8 @@
 - [x] Gelişim raporu (`rapor.html`) — yazdır/PDF, grafik + tablolar + notlar
 - [x] Sınıf karşılaştırma (`karsilastirma.html`) — sıralanabilir tablo + iki grafik
 - [x] Şifre sıfırlama — `Şifremi unuttum` → e-posta → `sifre-yenile.html`
+- [x] OCR — taranmış PDF'ler için Tesseract.js (tarayıcıda, ~2 MB model)
+- [x] PDF ayrıştırıcı sağlamlaştırma — soru sayısı sütunu, birleşik satırlar, Türkçe büyük İ
 - [x] PWA (manifest + service worker + ikonlar), mobil alt menü
 - [x] Vercel yapılandırması + güvenlik başlıkları
 - [x] Kurulum dokümanı
@@ -74,7 +76,6 @@
 - [ ] S1–S6 cevapları ve canlıya alma
 - [ ] Sıralama / yüzdelik projeksiyonu (yayın bazlı karşılaştırma)
 - [ ] Push bildirimi (yeni deneme / not)
-- [ ] OCR ile taranmış PDF desteği
 - [ ] Audit log (kim, ne zaman, hangi kaydı değiştirdi)
 
 ---

@@ -372,6 +372,45 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
     return true;
   });
 
+  ok &= await run('PDF ayrıştırma: soru sayısı sütunu ve birleşik satırlar', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'coach'
+  }, (w) => {
+    if (!w.LGSPdf || typeof w.LGSPdf.parseLines !== 'function') return 'LGSPdf.parseLines yok';
+    if (typeof w.LGSPdf.ocr !== 'function') return 'LGSPdf.ocr yok';
+
+    var parsed = w.LGSPdf.parseLines([
+      'TÜRKÇE 20 15 3 2',
+      'MATEMATİK 20 12 6 2',
+      'FEN BİLİMLERİ 13 4 3',
+      'T.C. İNKILAP TARİHİ VE ATATÜRKÇÜLÜK 8 1 1',
+      'DİN KÜLTÜRÜ 10 9 1 0',
+      'İNGİLİZCE 10 7 3 0'
+    ]);
+
+    var by = {};
+    parsed.rows.forEach(function (r) { by[r.subject_code] = r; });
+
+    var expected = {
+      turkce: [15, 3, 2], matematik: [12, 6, 2], fen: [13, 4, 3],
+      inkilap: [8, 1, 1], din: [9, 1, 0], ingilizce: [7, 3, 0]
+    };
+
+    for (var code in expected) {
+      if (!by[code]) return code + ' bulunamadı';
+      var got = [by[code].correct, by[code].wrong, by[code].blank].join(',');
+      if (got !== expected[code].join(',')) {
+        return code + ' hatalı: ' + got + ' (beklenen ' + expected[code].join(',') + ')';
+      }
+    }
+
+    // OCR sütunları birleştirirse iki ders tek satırda gelebilir
+    var merged = w.LGSPdf.parseLines(['TÜRKÇE 15 3 2 MATEMATİK 12 6 2']);
+    var codes = merged.rows.map(function (r) { return r.subject_code; }).sort().join(',');
+    if (codes !== 'matematik,turkce') return 'birleşik satır ayrıştırılamadı: ' + codes;
+
+    return true;
+  });
+
   ok &= await run('şifre sıfırlama: bağlantı isteği gönderilir', {
     page: 'index.html', url: 'index.html', role: 'parent', dbOpts: { noSession: true }
   }, async (w) => {

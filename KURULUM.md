@@ -199,6 +199,21 @@ Rapor içeriği: dönem özeti, net trendi grafiği, ders bazlı ortalamalar,
 son deneme dökümü, konu durumu, tekrar edilecek konular ve eğitimci notları.
 Telefonda da çalışır (iOS: Paylaş → Yazdır → PDF olarak kaydet).
 
+## PDF / OCR ile deneme girme
+
+Öğrenci detayı → **Denemeler → 📄 PDF'ten yükle**.
+
+| PDF türü | Davranış |
+|---|---|
+| Metin katmanı olan (yayınevinin dijital PDF'i) | Anında okunur, ders satırları forma doldurulur |
+| Taranmış / fotoğraf | "OCR ile dene" seçeneği çıkar |
+
+OCR notları:
+- İlk kullanımda tarayıcı ~7 MB model indirir (sonrasında önbellekten gelir)
+- Telefonda 20–60 saniye sürebilir; işlem bitene kadar pencereyi kapatmayın
+- Model "fast" sürümüdür; düşük çözünürlüklü veya eğik taramalarda hata yapabilir
+- **Sonuçlar her zaman forma önizlenir; kaydetmeden önce kontrol edin**
+
 ## Şifre sıfırlama
 
 1. Giriş ekranı → **Şifremi unuttum** → e-posta adresini girin
