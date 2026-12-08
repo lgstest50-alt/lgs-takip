@@ -56,12 +56,14 @@ function makeDb(opts) {
     goals: optsDefault.goals,
     study_logs: optsDefault.logs,
     viewer_access: [],
+    assignments: [],
     student_teachers: [
       { student_id: 's1', teacher_id: 'u1', is_owner: true, teacher: { full_name: 'Veli Kişi', role: 'coach' } },
       { student_id: 's1', teacher_id: 'c1', is_owner: false, teacher: { full_name: 'Koç Kişi', role: 'coach' } }
     ],
     profiles: [
-      { id: 'u1', role: optsDefault.role, full_name: 'Veli Kişi', email: 'v@x.com' },
+      { id: 'u1', role: optsDefault.role, full_name: 'Veli Kişi', email: 'v@x.com',
+        subject_code: optsDefault.subject || 'matematik' },
       { id: 'c1', role: 'coach', full_name: 'Koç Kişi', email: 'k@x.com' },
       { id: 'c2', role: 'teacher', full_name: 'İkinci Eğitimci', email: 'k2@x.com' }
     ]
@@ -688,6 +690,64 @@ async function run(name, { page, url, role, dbOpts, skipConfigure, ignoreNavigat
     page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'parent'
   }, (w) => (w.document.querySelector('#rotate-viewer-code') === null) || 'veliye kodu yenile butonu görünmüş');
 
+  ok &= await run('öğretmen: yönetim düğmeleri görünmez', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'teacher'
+  }, (w) => {
+    const forbidden = ['#add-exam', '#pdf-btn', '#add-teacher', '#rotate-viewer-code', '#add-note', '#edit-goal'];
+    for (const sel of forbidden) {
+      if (w.document.querySelector(sel)) return 'öğretmene görünmemesi gereken düğme: ' + sel;
+    }
+    if (w.document.querySelector('[data-exam-delete]')) return 'öğretmen deneme silebiliyor';
+    if (w.document.querySelector('[data-remove-teacher]')) return 'öğretmen ekipten çıkarabiliyor';
+    return true;
+  });
+
+  ok &= await run('öğretmen: konularda yalnızca kendi branşı', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1#konular', role: 'teacher'
+  }, (w, body) => {
+    if (!body.includes('Matematik Konu 1')) return 'matematik konuları yok';
+    if (body.includes('Türkçe Konu 1')) return 'başka branşın konuları görünüyor';
+    const selects = w.document.querySelectorAll('select[data-topic]');
+    if (!selects.length) return 'öğretmen kendi branşını düzenleyemiyor';
+    return true;
+  });
+
+  ok &= await run('öğretmen: ödev ekleyebilir', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1#odev', role: 'teacher'
+  }, async (w, body) => {
+    const tick = () => new Promise((r) => setTimeout(r, 60));
+
+    if (!body.includes('Ödev ve soru hedefi')) return 'ödev sekmesi yok';
+    const add = w.document.querySelector('#add-assignment');
+    if (!add) return 'ödev ekle butonu yok';
+    add.click();
+    await tick();
+
+    const modal = w.document.querySelector('.modal');
+    if (!modal) return 'ödev penceresi açılmadı';
+    modal.querySelector('[name=title]').value = 'Üslü sayılar testi';
+    modal.querySelector('[name=question_target]').value = '40';
+    modal.querySelector('#assignment-save').click();
+    await tick();
+
+    const rows = w.supabase.__db.__tables.assignments || [];
+    if (rows.length !== 1) return 'ödev kaydedilmedi (satır: ' + rows.length + ')';
+    if (rows[0].subject_code !== 'matematik') return 'branş yanlış: ' + rows[0].subject_code;
+    if (Number(rows[0].question_target) !== 40) return 'soru hedefi hatalı';
+    return true;
+  });
+
+  ok &= await run('koç: ödev ekleyebilir + branş seçebilir', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1#odev', role: 'coach'
+  }, async (w) => {
+    const tick = () => new Promise((r) => setTimeout(r, 60));
+    w.document.querySelector('#add-assignment').click();
+    await tick();
+    const modal = w.document.querySelector('.modal');
+    if (!modal.querySelector('[name=subject_code]')) return 'koça ders seçimi çıkmadı';
+    return true;
+  });
+
   ok &= await run('eğitimci daveti: koç davet oluşturabilir', {
     page: 'panel.html', url: 'panel.html', role: 'coach'
   }, async (w, body) => {
@@ -710,6 +770,7 @@ async function run(name, { page, url, role, dbOpts, skipConfigure, ignoreNavigat
     const calls = (w.supabase.__db.__calls || []).filter((c) => c.name === 'create_teacher_invite');
     if (!calls.length) return 'davet oluşturma çağrılmadı';
     if (calls[0].args.p_role !== 'teacher') return 'rol hatalı: ' + calls[0].args.p_role;
+    if (calls[0].args.p_subject !== 'turkce') return 'branş gönderilmedi: ' + calls[0].args.p_subject;
 
     const done = w.document.querySelector('.modal');
     const codeInput = done && done.querySelector('input');

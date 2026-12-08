@@ -134,6 +134,7 @@ create table if not exists public.profiles (
   full_name  text not null default '',
   phone      text,
   avatar_url text,
+  subject_code text references public.subjects(code),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -206,7 +207,8 @@ create table if not exists public.teacher_invites (
   created_at timestamptz not null default now(),
   expires_at timestamptz not null default now() + interval '7 days',
   used_by    uuid references public.profiles(id) on delete set null,
-  used_at    timestamptz
+  used_at    timestamptz,
+  subject_code text references public.subjects(code)
 );
 
 -- ---------------------------------------------------------------------------
@@ -298,6 +300,25 @@ create unique index if not exists goals_one_active_per_student
   on public.goals (student_id) where is_active;
 
 -- ---------------------------------------------------------------------------
+-- 9b) Ödev ve soru hedefi (öğretmen/koç girer)
+-- ---------------------------------------------------------------------------
+create table if not exists public.assignments (
+  id              uuid primary key default gen_random_uuid(),
+  student_id      uuid not null references public.students(id) on delete cascade,
+  subject_code    text not null references public.subjects(code),
+  topic_id        integer references public.topics(id) on delete set null,
+  title           text not null check (length(trim(title)) > 0),
+  description     text,
+  question_target integer not null default 0 check (question_target >= 0),
+  due_date        date,
+  status          text not null default 'assigned'
+                  check (status in ('assigned', 'done', 'missed')),
+  created_by      uuid default auth.uid() references public.profiles(id) on delete set null,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------------
 -- 10) İndeksler
 -- ---------------------------------------------------------------------------
 create index if not exists exams_student_date_idx on public.exams (student_id, exam_date desc);
@@ -309,6 +330,9 @@ create index if not exists students_coach_idx on public.students (coach_profile_
 create index if not exists students_parent_idx on public.students (parent_profile_id);
 create index if not exists students_profile_idx on public.students (profile_id);
 create index if not exists student_teachers_teacher_idx on public.student_teachers (teacher_id);
+create index if not exists assignments_student_idx on public.assignments (student_id, created_at desc);
+create index if not exists assignments_subject_idx on public.assignments (subject_code);
+create index if not exists profiles_subject_idx on public.profiles (subject_code);
 create index if not exists viewer_access_student_idx on public.viewer_access (student_id);
 create index if not exists viewer_access_user_idx on public.viewer_access (user_id);
 create index if not exists teacher_invites_code_idx on public.teacher_invites (code);
@@ -370,10 +394,31 @@ language sql stable security definer set search_path = public, pg_temp as $$
   );
 $$;
 
--- Yazma yetkisi: ekip üyeliği veya yönetici
+create or replace function public.my_subject() returns text
+language sql stable security definer set search_path = public, pg_temp as $$
+  select p.subject_code from public.profiles p where p.id = auth.uid();
+$$;
+
+-- Öğrenciyi yönetebilir mi? (admin veya o öğrencinin ekibindeki koç)
+create or replace function public.can_manage_student(s_id uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select public.is_admin()
+      or (public.my_role() = 'coach' and public.is_student_teacher(s_id));
+$$;
+
+-- Bu öğretmen bu öğrencide bu branşta işlem yapabilir mi?
+create or replace function public.can_teach_subject(s_id uuid, p_subject text) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select public.my_role() = 'teacher'
+     and public.my_subject() is not null
+     and public.my_subject() = p_subject
+     and public.is_student_teacher(s_id);
+$$;
+
+-- Yazma yetkisi: YALNIZCA admin ve o öğrencinin koçu
 create or replace function public.can_edit_student(s_id uuid) returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
-  select public.is_admin() or public.is_student_teacher(s_id);
+  select public.can_manage_student(s_id);
 $$;
 
 -- Öğrenci/velinin iletişimde olduğu kişilerin profil id'leri
@@ -459,6 +504,25 @@ drop trigger if exists students_sync_owner on public.students;
 create trigger students_sync_owner
   after insert or update of coach_profile_id on public.students
   for each row execute function public.sync_student_owner();
+
+create or replace function public.guard_student_owner() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if new.coach_profile_id is distinct from old.coach_profile_id
+     and not public.is_admin() then
+    raise exception 'forbidden_owner_change' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists students_guard_owner on public.students;
+create trigger students_guard_owner
+  before update on public.students
+  for each row execute function public.guard_student_owner();
+
+drop trigger if exists assignments_touch on public.assignments;
+create trigger assignments_touch before update on public.assignments
+  for each row execute function public.touch_updated_at();
 
 -- ---------------------------------------------------------------------------
 -- 13) Yeni kullanıcı → profil
@@ -607,8 +671,12 @@ revoke all on function public.rotate_viewer_code(uuid) from public, anon;
 grant execute on function public.redeem_student_code(text) to authenticated;
 grant execute on function public.rotate_viewer_code(uuid) to authenticated;
 
-create or replace function public.create_teacher_invite(p_role text default 'teacher')
-returns text
+drop function if exists public.create_teacher_invite(text);
+
+create or replace function public.create_teacher_invite(
+  p_role text default 'teacher',
+  p_subject text default null
+) returns text
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_role public.user_role;
@@ -621,8 +689,12 @@ begin
   v_role := case when p_role = 'coach' then 'coach'::public.user_role
                  else 'teacher'::public.user_role end;
 
-  insert into public.teacher_invites (role, created_by)
-  values (v_role, auth.uid())
+  if v_role = 'teacher' and (p_subject is null or p_subject = '') then
+    raise exception 'subject_required' using errcode = '22023';
+  end if;
+
+  insert into public.teacher_invites (role, created_by, subject_code)
+  values (v_role, auth.uid(), case when v_role = 'teacher' then p_subject else null end)
   returning code into v_code;
 
   return v_code;
@@ -649,7 +721,10 @@ begin
     raise exception 'invalid_invite';
   end if;
 
-  update public.profiles set role = v_inv.role where id = auth.uid();
+  update public.profiles
+     set role = v_inv.role,
+         subject_code = v_inv.subject_code
+   where id = auth.uid();
   update public.teacher_invites
      set used_by = auth.uid(), used_at = now()
    where id = v_inv.id;
@@ -657,9 +732,9 @@ begin
   return v_inv.role::text;
 end $$;
 
-revoke all on function public.create_teacher_invite(text) from public, anon;
+revoke all on function public.create_teacher_invite(text, text) from public, anon;
 revoke all on function public.redeem_teacher_invite(text) from public, anon;
-grant execute on function public.create_teacher_invite(text) to authenticated;
+grant execute on function public.create_teacher_invite(text, text) to authenticated;
 grant execute on function public.redeem_teacher_invite(text) to authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -801,14 +876,14 @@ create policy students_insert on public.students
   for insert to authenticated
   with check (
     public.is_admin()
-    or (public.is_staff() and coach_profile_id = auth.uid())
+    or (public.my_role() = 'coach' and coach_profile_id = auth.uid())
   );
 
 drop policy if exists students_update on public.students;
 create policy students_update on public.students
   for update to authenticated
   using (public.can_edit_student(id))
-  with check (public.is_admin() or public.is_student_teacher(id));
+  with check (public.can_edit_student(id));
 
 -- student_teachers -----------------------------------------------------------
 drop policy if exists student_teachers_select on public.student_teachers;
@@ -922,18 +997,34 @@ create policy student_topics_select on public.student_topics
 drop policy if exists student_topics_write on public.student_topics;
 create policy student_topics_write on public.student_topics
   for insert to authenticated
-  with check (public.can_edit_student(student_id));
+  with check (
+    public.can_edit_student(student_id)
+    or public.can_teach_subject(student_id,
+         (select t.subject_code from public.topics t where t.id = topic_id))
+  );
 
 drop policy if exists student_topics_update on public.student_topics;
 create policy student_topics_update on public.student_topics
   for update to authenticated
-  using (public.can_edit_student(student_id))
-  with check (public.can_edit_student(student_id));
+  using (
+    public.can_edit_student(student_id)
+    or public.can_teach_subject(student_id,
+         (select t.subject_code from public.topics t where t.id = topic_id))
+  )
+  with check (
+    public.can_edit_student(student_id)
+    or public.can_teach_subject(student_id,
+         (select t.subject_code from public.topics t where t.id = topic_id))
+  );
 
 drop policy if exists student_topics_delete on public.student_topics;
 create policy student_topics_delete on public.student_topics
   for delete to authenticated
-  using (public.can_edit_student(student_id));
+  using (
+    public.can_edit_student(student_id)
+    or public.can_teach_subject(student_id,
+         (select t.subject_code from public.topics t where t.id = topic_id))
+  );
 
 -- study_logs ----------------------------------------------------------------
 drop policy if exists study_logs_select on public.study_logs;
@@ -1015,6 +1106,42 @@ create policy goals_delete on public.goals
   for delete to authenticated
   using (public.can_edit_student(student_id));
 
+-- assignments ---------------------------------------------------------------
+alter table public.assignments enable row level security;
+
+drop policy if exists assignments_select on public.assignments;
+create policy assignments_select on public.assignments
+  for select to authenticated
+  using (public.can_view_student(student_id));
+
+drop policy if exists assignments_insert on public.assignments;
+create policy assignments_insert on public.assignments
+  for insert to authenticated
+  with check (
+    public.can_edit_student(student_id)
+    or public.can_teach_subject(student_id, subject_code)
+  );
+
+drop policy if exists assignments_update on public.assignments;
+create policy assignments_update on public.assignments
+  for update to authenticated
+  using (
+    public.can_edit_student(student_id)
+    or public.can_teach_subject(student_id, subject_code)
+  )
+  with check (
+    public.can_edit_student(student_id)
+    or public.can_teach_subject(student_id, subject_code)
+  );
+
+drop policy if exists assignments_delete on public.assignments;
+create policy assignments_delete on public.assignments
+  for delete to authenticated
+  using (
+    public.can_edit_student(student_id)
+    or public.can_teach_subject(student_id, subject_code)
+  );
+
 -- ---------------------------------------------------------------------------
 -- 16) Grant'lar
 --     RLS tek başına yetmez: tablo/kolon yetkileri de daraltılır.
@@ -1029,6 +1156,9 @@ grant select, insert, update, delete on
 
 grant select, insert, delete on public.student_teachers to authenticated;
 grant select on public.viewer_access to authenticated;
+grant select, insert, update, delete on public.assignments to authenticated;
+revoke all on public.assignments from anon;
+
 grant select on public.teacher_invites to authenticated;
 revoke insert, update, delete on public.teacher_invites from authenticated;
 revoke all on public.teacher_invites from anon;

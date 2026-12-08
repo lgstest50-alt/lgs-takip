@@ -76,6 +76,7 @@
   /* ---------------------------------------------------- öğretmen / koç */
   async function staffView() {
     content.innerHTML = skeleton();
+    var canManage = me.role === 'admin' || me.role === 'coach';
 
     var students, exams, staff;
     try {
@@ -128,7 +129,7 @@
     html += '<div class="card" id="ogrenciler" style="margin-top:16px">' +
       '<div class="card-head"><h2>Öğrenciler</h2><div class="spacer"></div>' +
       '<input class="input" id="student-search" placeholder="Öğrenci ara…" style="max-width:220px" />' +
-      '<button class="btn btn-primary" id="add-student">+ Öğrenci ekle</button></div>' +
+      (canManage ? '<button class="btn btn-primary" id="add-student">+ Öğrenci ekle</button>' : '') + '</div>' +
       '<div id="students-table"></div></div>';
 
     html += '<div class="card" id="egitimciler" style="margin-top:16px">' +
@@ -183,7 +184,9 @@
           '<td class="right">' + scoreBadge(last && last.estimated_score) + '</td>' +
           '<td class="right num">' + (delta === null ? '—' :
             '<span class="' + (delta >= 0 ? 'up' : 'down') + '">' + (delta >= 0 ? '+' : '') + h.fmtNet(delta) + '</span>') + '</td>' +
-          '<td class="right"><button class="btn btn-sm" data-codes="' + h.esc(s.id) + '">Kodlar</button></td>' +
+          '<td class="right">' + (canManage
+            ? '<button class="btn btn-sm" data-codes="' + h.esc(s.id) + '">Kodlar</button>'
+            : '') + '</td>' +
           '</tr>';
       });
 
@@ -216,6 +219,14 @@
         '<div class="field"><label>Rol</label><select name="role">' +
         '<option value="teacher">Öğretmen</option>' +
         '<option value="coach">Rehber / Koç</option></select></div>' +
+        '<div class="field" id="invite-subject-field"><label>Branş</label>' +
+        '<select name="subject">' +
+        ['turkce', 'matematik', 'fen', 'inkilap', 'din', 'ingilizce'].map(function (code) {
+          var label = { turkce: 'Türkçe', matematik: 'Matematik', fen: 'Fen Bilimleri',
+                        inkilap: 'İnkılap Tarihi', din: 'Din Kültürü', ingilizce: 'İngilizce' }[code];
+          return '<option value="' + code + '">' + label + '</option>';
+        }).join('') + '</select>' +
+        '<span class="hint">Öğretmen yalnızca bu branşın konularını ve ödevlerini yönetebilir.</span></div>' +
         '<div class="form-error" id="invite-error" hidden></div>' +
         '<div class="modal-actions"><button class="btn" data-close>Vazgeç</button>' +
         '<button class="btn btn-primary" id="invite-create">Davet oluştur</button></div>'
@@ -223,13 +234,23 @@
 
       box.querySelector('[data-close]').addEventListener('click', L.closeModal);
 
+      var roleSelect = box.querySelector('[name=role]');
+      var subjectField = box.querySelector('#invite-subject-field');
+      roleSelect.addEventListener('change', function () {
+        subjectField.hidden = roleSelect.value !== 'teacher';
+      });
+
       box.querySelector('#invite-create').addEventListener('click', async function () {
         var btn = this;
         var err = box.querySelector('#invite-error');
         err.hidden = true;
         btn.disabled = true;
         try {
-          var code = await L.data.createTeacherInvite(box.querySelector('[name=role]').value);
+          var role = roleSelect.value;
+          var code = await L.data.createTeacherInvite(
+            role,
+            role === 'teacher' ? box.querySelector('[name=subject]').value : null
+          );
           L.closeModal();
 
           var done = L.modal(

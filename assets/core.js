@@ -147,6 +147,8 @@
     if (/Password should be at least/i.test(msg)) return 'Şifre en az 6 karakter olmalı.';
     if (/invalid_code/i.test(msg)) return 'Kod geçersiz. Kontrol edip yeniden deneyin.';
     if (/invalid_invite/i.test(msg)) return 'Davet kodu geçersiz, kullanılmış veya süresi dolmuş.';
+    if (/subject_required/i.test(msg)) return 'Öğretmen daveti için branş seçmelisiniz.';
+    if (/forbidden_owner_change/i.test(msg)) return 'Öğrencinin sorumlu koçu yalnızca yönetici tarafından değiştirilebilir.';
     if (/too_many_attempts/i.test(msg)) return 'Çok fazla yanlış deneme. 15 dakika sonra tekrar deneyin.';
     if (/not_authenticated/i.test(msg)) return 'Oturum bulunamadı, sayfayı yenileyip tekrar deneyin.';
     if (/anonymous/i.test(msg)) return 'Kod ile giriş şu an kapalı: yöneticinin Supabase\'de "Anonymous sign-ins" ayarını açması gerekiyor.';
@@ -478,8 +480,47 @@
       return res.data;
     },
 
-    createTeacherInvite: async function (role) {
-      var res = await db.rpc('create_teacher_invite', { p_role: role || 'teacher' });
+    assignments: async function (studentId) {
+      var res = await db.from('assignments')
+        .select('*, creator:profiles(full_name)')
+        .eq('student_id', studentId)
+        .order('created_at', { ascending: false });
+
+      if (res.error) {
+        console.warn('[lgs] ödevler okunamadı:', res.error.message);
+        return [];
+      }
+      return res.data || [];
+    },
+
+    addAssignment: async function (studentId, payload) {
+      var res = await db.from('assignments').insert({
+        student_id: studentId,
+        subject_code: payload.subject_code,
+        title: payload.title,
+        description: payload.description || null,
+        question_target: payload.question_target || 0,
+        due_date: payload.due_date || null
+      }).select('*').single();
+      if (res.error) throw res.error;
+      return res.data;
+    },
+
+    setAssignmentStatus: async function (id, status) {
+      var res = await db.from('assignments').update({ status: status }).eq('id', id);
+      if (res.error) throw res.error;
+    },
+
+    deleteAssignment: async function (id) {
+      var res = await db.from('assignments').delete().eq('id', id);
+      if (res.error) throw res.error;
+    },
+
+    createTeacherInvite: async function (role, subject) {
+      var res = await db.rpc('create_teacher_invite', {
+        p_role: role || 'teacher',
+        p_subject: subject || null
+      });
       if (res.error) throw res.error;
       return res.data;
     },

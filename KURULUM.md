@@ -229,6 +229,37 @@ update public.profiles set role = 'teacher'
  where id = (select id from auth.users where email = 'yeni.egitimci@ornek.com');
 ```
 
+## Öğretmen yetkileri ve branş
+
+| Rol | Yapabildikleri |
+|---|---|
+| **admin** | Her şey |
+| **coach** (rehber/koç) | Öğrenci oluşturma, deneme, not, hedef, ekip, görüntüleme kodu |
+| **teacher** (branş) | Yalnızca **kendi branşının** konu durumu + **ödev / soru hedefi** |
+
+Öğretmen; deneme giremez, not/hedef ekleyemez, ekipten kimseyi çıkaramaz,
+öğrenci kaydını değiştiremez (bu yetki RLS'te de kapalıdır).
+
+Branşı olmayan öğretmen hiçbir konu/ödev işlemi yapamaz. Atamak için:
+
+```sql
+update public.profiles set subject_code = 'matematik'
+ where id = (select id from auth.users where email = 'ogretmen@ornek.com');
+```
+
+Branş kodları: `turkce`, `matematik`, `fen`, `inkilap`, `din`, `ingilizce`.
+
+Yeni öğretmen **davetinde** branş seçilir; davet kullanıldığında profile yazılır.
+
+## Ödev ve soru hedefi
+
+Öğrenci detayı → **Ödev** sekmesi.
+
+- **+ Ödev ekle**: ders, başlık, **soru hedefi**, teslim tarihi, açıklama
+- Öğretmen yalnızca kendi branşında ekleyebilir; koç tüm derslerde
+- **Tamamlandı** ile durum güncellenir, **Sil** ile kaldırılır
+- Öğretmen sekmesinde branşındaki toplam soru hedefi görünür
+
 ## PDF / OCR ile deneme girme
 
 Öğrenci detayı → **Denemeler → 📄 PDF'ten yükle**.
@@ -271,6 +302,7 @@ fonksiyonu/tabloyu değiştirir; mevcut veriler korunur.
 | `2026-12-08-student-teachers.sql` | Çoklu eğitimci: `student_teachers` tablosu + yetki politikaları |
 | `2026-12-08-viewer-codes.sql` | Kod ile giriş: `viewer_code`, `viewer_access`, deneme sayacı |
 | `2026-12-09-teacher-invites.sql` | Eğitimci davetleri: `teacher_invites` + davet fonksiyonları |
+| `2026-12-09-ogretmen-yetkileri.sql` | Öğretmen yetkileri, branş (`profiles.subject_code`), ödev tablosu |
 
 Alternatif: `schema.sql` dosyasının tamamı da idempotenttir, baştan çalıştırılabilir.
 

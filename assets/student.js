@@ -19,6 +19,10 @@
   var goal = null;
   var logs = [];
   var team = [];
+  var assignments = [];
+  var canManage = false;      // admin veya öğrencinin koçu
+  var isTeacher = false;      // branş öğretmeni
+  var teacherSubject = null;  // öğretmenin branşı
   var currentTab = 'genel';
 
   var content = h.$('#detail-content');
@@ -51,14 +55,16 @@
     bindTabs();
 
     var hash = (location.hash || '').replace('#', '');
-    renderTab(['genel', 'denemeler', 'konular', 'notlar', 'hedef'].indexOf(hash) >= 0 ? hash : 'genel');
+    renderTab(TAB_IDS.indexOf(hash) >= 0 ? hash : 'genel');
   }
 
   function paintIdentity() {
     h.$$('[data-user-name]').forEach(function (n) { n.textContent = me.full_name || me.email || 'Kullanıcı'; });
     h.$$('[data-user-role]').forEach(function (n) { n.textContent = h.roleLabel(me.role); });
     h.$$('[data-user-initials]').forEach(function (n) { n.textContent = h.initials(me.full_name || me.email); });
-    h.$$('[data-staff-only]').forEach(function (n) { n.hidden = !h.isStaff(me.role); });
+    h.$$('[data-staff-only]').forEach(function (n) {
+      n.hidden = !(me.role === 'admin' || me.role === 'coach');
+    });
   }
 
   async function loadAll() {
@@ -71,7 +77,8 @@
         L.data.notes(studentId),
         L.data.goal(studentId),
         L.data.studyLogs(studentId, 30),
-        L.data.studentTeachers(studentId)
+        L.data.studentTeachers(studentId),
+        L.data.assignments(studentId)
       ]);
       student = results[0];
       exams = results[1];
@@ -80,6 +87,12 @@
       goal = results[4];
       logs = results[5];
       team = results[6];
+      assignments = results[7] || [];
+
+      isTeacher = me.role === 'teacher';
+      teacherSubject = me.subject_code || null;
+      canManage = me.role === 'admin' ||
+        (me.role === 'coach' && team.some(function (t) { return t.teacher_id === me.id; }));
     } catch (err) {
       content.innerHTML = '<div class="card"><div class="form-error">' + h.esc(L.humanError(err)) + '</div></div>';
       throw err;
@@ -99,7 +112,7 @@
     document.title = student.full_name + ' · ' + (L.cfg.SITE_NAME || 'LGS Takip');
   }
 
-  var TAB_IDS = ['genel', 'denemeler', 'konular', 'notlar', 'hedef'];
+  var TAB_IDS = ['genel', 'denemeler', 'konular', 'odev', 'notlar', 'hedef'];
 
   function bindTabs() {
     tabsEl.addEventListener('click', function (e) {
@@ -129,6 +142,7 @@
     if (tab === 'genel') renderGenel();
     else if (tab === 'denemeler') renderDenemeler();
     else if (tab === 'konular') renderKonular();
+    else if (tab === 'odev') renderOdev();
     else if (tab === 'notlar') renderNotlar();
     else if (tab === 'hedef') renderHedef();
   }
@@ -173,9 +187,9 @@
       '<div class="chart-wrap sm">' + (counts.not_started + counts.in_progress + counts.completed + counts.needs_review
         ? '<canvas id="c-donut"></canvas>' : emptyBox('Konu yok')) + '</div></div>' +
       '<div class="card"><div class="card-head"><h2>Günlük soru</h2>' +
-        (h.isStaff(me.role) ? '<span class="card-sub">son 14 gün</span>' : '') + '</div>' +
+        (canManage ? '<span class="card-sub">son 14 gün</span>' : '') + '</div>' +
       '<div class="chart-wrap sm">' + (logs.length ? '<canvas id="c-study"></canvas>' : emptyBox('Kayıt yok')) + '</div>' +
-      (h.isStaff(me.role) ? quickLogForm() : '') + '</div>' +
+      (canManage ? quickLogForm() : '') + '</div>' +
       '</div>';
 
     html += '<div class="card" style="margin-top:16px"><div class="card-head"><h2>Odaklanılacak konular</h2>' +
@@ -202,7 +216,7 @@
 
   /* Görüntüleme kodu (öğrenci + veli tek kod) */
   function viewerCodeCard() {
-    if (!h.isStaff(me.role)) return '';
+    if (!canManage) return '';
     var code = student.viewer_code || '—';
 
     return '<div class="card" style="margin-top:16px">' +
@@ -259,7 +273,7 @@
         '<span class="topic-name">' + h.esc(name) + '</span>' +
         (member.is_owner ? '<span class="badge badge-brand">Kurucu</span>' : '') +
         '<span class="badge">' + h.esc(h.roleLabel(role)) + '</span>' +
-        (h.isStaff(me.role)
+        (canManage
           ? '<button class="btn btn-sm btn-danger" data-remove-teacher="' + h.esc(member.teacher_id) + '">Çıkar</button>'
           : '') +
         '</div>';
@@ -269,7 +283,7 @@
       '<div class="card-head"><h2>Eğitim ekibi</h2>' +
       '<span class="card-sub">' + team.length + ' eğitimci</span>' +
       '<div class="spacer"></div>' +
-      (h.isStaff(me.role) ? '<button class="btn btn-sm btn-primary" id="add-teacher">+ Eğitimci ekle</button>' : '') +
+      (canManage ? '<button class="btn btn-sm btn-primary" id="add-teacher">+ Eğitimci ekle</button>' : '') +
       '</div>' +
       (team.length
         ? '<div class="topic-list">' + rows + '</div>'
@@ -414,7 +428,7 @@
   function renderDenemeler() {
     var html = '';
 
-    if (h.isStaff(me.role)) {
+    if (canManage) {
       html += '<div class="card"><div class="card-head"><h2>Deneme ekle</h2><div class="spacer"></div>' +
         '<button class="btn" id="pdf-btn">📄 PDF\'ten yükle</button>' +
         '<button class="btn btn-primary" id="add-exam">+ Yeni deneme</button></div>' +
@@ -469,7 +483,7 @@
         '<td class="right num"><strong>' + h.fmtNet(e.total_net) + '</strong></td>' +
         '<td class="right num">' + h.fmtNet(e.estimated_score) + '</td>' +
         '<td class="right"><button class="btn btn-sm" data-exam-detail="' + h.esc(e.id) + '">Detay</button>' +
-        (h.isStaff(me.role)
+        (canManage
           ? ' <button class="btn btn-sm btn-danger" data-exam-delete="' + h.esc(e.id) + '">Sil</button>'
           : '') + '</td>' +
         '</tr>';
@@ -508,7 +522,7 @@
       '</div>' +
       (exam.notes ? '<p style="margin-top:14px"><strong>Not:</strong> ' + h.esc(exam.notes) + '</p>' : '') +
       '<div class="modal-actions">' +
-      (h.isStaff(me.role) ? '<button class="btn" data-edit>Düzenle</button>' : '') +
+      (canManage ? '<button class="btn" data-edit>Düzenle</button>' : '') +
       '<button class="btn btn-primary" data-close>Kapat</button></div>'
     );
 
@@ -751,9 +765,17 @@
   /* ------------------------------------------------------------ KONULAR */
   function renderKonular() {
     var html = '<div class="card"><div class="card-head"><h2>Konu takibi</h2>' +
-      '<span class="card-sub">' + (h.isStaff(me.role) ? 'Durumu değiştirmek için tıklayın' : 'Salt okunur') + '</span></div>';
+      '<span class="card-sub">' + ((canManage || isTeacher) ? 'Durumu değiştirmek için tıklayın' : 'Salt okunur') + '</span></div>';
+
+    if (isTeacher && !teacherSubject) {
+      content.innerHTML = '<div class="card"><div class="empty"><p>Hesabınıza branş atanmamış. ' +
+        'Yöneticiden branş tanımlamasını isteyin.</p></div></div>';
+      return;
+    }
 
     ref.subjects.forEach(function (s) {
+      // Branş öğretmeni yalnızca kendi dersini görür
+      if (isTeacher && teacherSubject !== s.code) return;
       var topics = ref.topicsBySubject[s.code] || [];
       var done = topics.filter(function (t) { return topicState[t.id] === 'completed'; }).length;
 
@@ -765,7 +787,7 @@
         html += '<div class="topic-row">' +
           '<span class="topic-dot dot-' + st + '"></span>' +
           '<span class="topic-name">' + h.esc(t.name) + '</span>' +
-          (h.isStaff(me.role)
+          ((canManage || (isTeacher && teacherSubject === s.code))
             ? '<select class="input" style="width:auto;min-height:34px;padding:4px 8px;font-size:12px" data-topic="' + t.id + '">' +
               statusOptions(st) + '</select>'
             : '<span class="badge">' + statusLabel(st) + '</span>') +
@@ -805,10 +827,172 @@
     return { not_started: 'Başlanmadı', in_progress: 'Devam ediyor', completed: 'Tamamlandı', needs_review: 'Tekrar gerekli' }[st];
   }
 
+  /* --------------------------------------------------------------- ÖDEV */
+  function assignmentStatusLabel(status) {
+    return { assigned: 'Verildi', done: 'Tamamlandı', missed: 'Yapılmadı' }[status] || status;
+  }
+
+  function assignmentBadgeClass(status) {
+    return { assigned: 'badge', done: 'badge badge-ok', missed: 'badge badge-bad' }[status] || 'badge';
+  }
+
+  function canEditSubject(code) {
+    return canManage || (isTeacher && teacherSubject === code);
+  }
+
+  function renderOdev() {
+    if (isTeacher && !teacherSubject) {
+      content.innerHTML = '<div class="card"><div class="empty"><p>Hesabınıza branş atanmamış.</p></div></div>';
+      return;
+    }
+
+    var canAdd = canManage || (isTeacher && teacherSubject);
+
+    var html = '<div class="card"><div class="card-head"><h2>Ödev ve soru hedefi</h2>' +
+      '<span class="card-sub">' + assignments.length + ' kayıt</span>' +
+      '<div class="spacer"></div>' +
+      (canAdd ? '<button class="btn btn-primary" id="add-assignment">+ Ödev ekle</button>' : '') +
+      '</div>';
+
+    if (!assignments.length) {
+      html += '<div class="empty"><div class="big">📚</div><p>Henüz ödev girilmemiş.</p></div>';
+    } else {
+      html += '<table class="table"><thead><tr><th>Ders</th><th>Ödev</th>' +
+        '<th class="right">Soru hedefi</th><th class="right">Teslim</th><th>Durum</th><th></th>' +
+        '</tr></thead><tbody>';
+
+      assignments.forEach(function (a) {
+        var editable = canEditSubject(a.subject_code);
+        html += '<tr>' +
+          '<td><span class="badge">' + h.esc(subjectName(a.subject_code)) + '</span></td>' +
+          '<td><strong>' + h.esc(a.title) + '</strong>' +
+            (a.description ? '<div class="card-sub">' + h.esc(a.description) + '</div>' : '') +
+            (a.creator && a.creator.full_name ? '<div class="card-sub">' + h.esc(a.creator.full_name) + '</div>' : '') +
+          '</td>' +
+          '<td class="right num">' + (a.question_target ? h.fmtInt(a.question_target) : '—') + '</td>' +
+          '<td class="right num">' + (a.due_date ? h.fmtDate(a.due_date) : '—') + '</td>' +
+          '<td><span class="' + assignmentBadgeClass(a.status) + '">' +
+            h.esc(assignmentStatusLabel(a.status)) + '</span></td>' +
+          '<td class="right">' +
+            (editable && a.status !== 'done'
+              ? '<button class="btn btn-sm" data-assignment-done="' + h.esc(a.id) + '">Tamamlandı</button> ' : '') +
+            (editable
+              ? '<button class="btn btn-sm btn-danger" data-assignment-delete="' + h.esc(a.id) + '">Sil</button>' : '') +
+          '</td></tr>';
+      });
+
+      html += '</tbody></table>';
+    }
+
+    // Öğretmenin kendi branşındaki toplam hedef
+    if (isTeacher && teacherSubject) {
+      var total = assignments
+        .filter(function (a) { return a.subject_code === teacherSubject; })
+        .reduce(function (acc, a) { return acc + (Number(a.question_target) || 0); }, 0);
+      html += '<p class="card-sub" style="margin-top:12px">Bu branşta toplam soru hedefi: <strong>' +
+        h.fmtInt(total) + '</strong></p>';
+    }
+
+    content.innerHTML = html + '</div>';
+
+    var addBtn = h.$('#add-assignment');
+    if (addBtn) addBtn.addEventListener('click', openAssignmentModal);
+
+    h.$$('[data-assignment-done]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        btn.disabled = true;
+        try {
+          await L.data.setAssignmentStatus(btn.getAttribute('data-assignment-done'), 'done');
+          L.toast('Ödev tamamlandı olarak işaretlendi.', 'ok');
+          await reload();
+        } catch (err) {
+          btn.disabled = false;
+          L.toast(L.humanError(err), 'err');
+        }
+      });
+    });
+
+    h.$$('[data-assignment-delete]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        if (!confirm('Bu ödev silinsin mi?')) return;
+        try {
+          await L.data.deleteAssignment(btn.getAttribute('data-assignment-delete'));
+          L.toast('Ödev silindi.', 'ok');
+          await reload();
+        } catch (err) {
+          L.toast(L.humanError(err), 'err');
+        }
+      });
+    });
+  }
+
+  function openAssignmentModal() {
+    var subjects = ref.subjects.filter(function (s) {
+      return canManage || s.code === teacherSubject;
+    });
+
+    var subjectField = isTeacher
+      ? '<div class="field"><label>Ders</label><input class="input" readonly value="' +
+        h.esc(subjectName(teacherSubject)) + '" /></div>'
+      : '<div class="field"><label>Ders</label><select name="subject_code">' +
+        subjects.map(function (s) {
+          return '<option value="' + h.esc(s.code) + '">' + h.esc(s.name) + '</option>';
+        }).join('') + '</select></div>';
+
+    var box = L.modal(
+      '<h2>Ödev / soru hedefi</h2>' +
+      subjectField +
+      '<div class="field"><label>Ödev başlığı *</label>' +
+      '<input class="input" name="title" maxlength="140" placeholder="Örn: Üslü sayılar testi" required /></div>' +
+      '<div class="row">' +
+      '<div class="field"><label>Soru hedefi</label>' +
+      '<input class="input num" type="number" name="question_target" min="0" max="2000" value="0" /></div>' +
+      '<div class="field"><label>Teslim tarihi</label>' +
+      '<input class="input" type="date" name="due_date" /></div>' +
+      '</div>' +
+      '<div class="field"><label>Açıklama</label>' +
+      '<textarea name="description" maxlength="500" placeholder="İsteğe bağlı"></textarea></div>' +
+      '<div class="form-error" id="assignment-error" hidden></div>' +
+      '<div class="modal-actions"><button class="btn" data-close>Vazgeç</button>' +
+      '<button class="btn btn-primary" id="assignment-save">Kaydet</button></div>'
+    );
+
+    box.querySelector('[data-close]').addEventListener('click', L.closeModal);
+
+    box.querySelector('#assignment-save').addEventListener('click', async function () {
+      var btn = this;
+      var err = box.querySelector('#assignment-error');
+      var title = box.querySelector('[name=title]').value.trim();
+      var subject = isTeacher ? teacherSubject : box.querySelector('[name=subject_code]').value;
+
+      err.hidden = true;
+      if (!title) { err.hidden = false; err.textContent = 'Ödev başlığı girin.'; return; }
+      if (!subject) { err.hidden = false; err.textContent = 'Ders seçin.'; return; }
+
+      btn.disabled = true;
+      try {
+        await L.data.addAssignment(studentId, {
+          subject_code: subject,
+          title: title,
+          description: box.querySelector('[name=description]').value.trim(),
+          question_target: Number(box.querySelector('[name=question_target]').value || 0),
+          due_date: box.querySelector('[name=due_date]').value || null
+        });
+        L.closeModal();
+        L.toast('Ödev eklendi.', 'ok');
+        await reload();
+      } catch (e2) {
+        btn.disabled = false;
+        err.hidden = false;
+        err.textContent = L.humanError(e2);
+      }
+    });
+  }
+
   /* ------------------------------------------------------------- NOTLAR */
   function renderNotlar() {
     var html = '<div class="card"><div class="card-head"><h2>Notlar</h2><div class="spacer"></div>' +
-      (h.isStaff(me.role) ? '<button class="btn btn-primary" id="add-note">+ Not ekle</button>' : '') +
+      (canManage ? '<button class="btn btn-primary" id="add-note">+ Not ekle</button>' : '') +
       '</div>';
 
     if (!notes.length) {
@@ -873,7 +1057,7 @@
       : null;
 
     var html = '<div class="card"><div class="card-head"><h2>Hedef</h2><div class="spacer"></div>' +
-      (h.isStaff(me.role) ? '<button class="btn" id="edit-goal">' + (goal ? 'Düzenle' : 'Hedef belirle') + '</button>' : '') +
+      (canManage ? '<button class="btn" id="edit-goal">' + (goal ? 'Düzenle' : 'Hedef belirle') + '</button>' : '') +
       '</div>';
 
     if (!goal) {
