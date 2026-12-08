@@ -64,6 +64,7 @@
 - [x] Konu durumu, notlar (görünürlük kapsamlı), hedef
 - [x] Günlük soru/süre girişi (koç) + 14 günlük grafik
 - [x] Gelişim raporu (`rapor.html`) — yazdır/PDF, grafik + tablolar + notlar
+- [x] Sınıf karşılaştırma (`karsilastirma.html`) — sıralanabilir tablo + iki grafik
 - [x] PWA (manifest + service worker + ikonlar), mobil alt menü
 - [x] Vercel yapılandırması + güvenlik başlıkları
 - [x] Kurulum dokümanı
@@ -71,7 +72,6 @@
 ### Bekleyen
 - [ ] S1–S6 cevapları ve canlıya alma
 - [ ] Sıralama / yüzdelik projeksiyonu (yayın bazlı karşılaştırma)
-- [ ] Öğretmen sınıf karşılaştırma görünümü
 - [ ] Push bildirimi (yeni deneme / not)
 - [ ] OCR ile taranmış PDF desteği
 - [ ] Audit log (kim, ne zaman, hangi kaydı değiştirdi)

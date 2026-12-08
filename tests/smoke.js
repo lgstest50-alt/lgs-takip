@@ -171,7 +171,8 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
     'index.html': 'assets/login.js',
     'panel.html': 'assets/panel.js',
     'student-detail.html': 'assets/student.js',
-    'rapor.html': 'assets/report.js'
+    'rapor.html': 'assets/report.js',
+    'karsilastirma.html': 'assets/karsilastirma.js'
   };
   w.eval(read(PAGE_SCRIPT[page] || 'assets/student.js'));
 
@@ -352,6 +353,43 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
     const link = w.document.querySelector('#open-report');
     if (!link) return 'rapor bağlantısı yok';
     if (link.getAttribute('href') !== 'rapor.html?id=s1') return 'bağlantı hatalı: ' + link.getAttribute('href');
+    return true;
+  });
+
+  ok &= await run('karşılaştırma: sınıf tablosu, sıralama ve arama', {
+    page: 'karsilastirma.html', url: 'karsilastirma.html', role: 'coach',
+    dbOpts: {
+      students: [
+        STUDENT,
+        Object.assign({}, STUDENT, { id: 's2', full_name: 'Mert Demir', school: 'Cumhuriyet Ortaokulu', parent_profile_id: null })
+      ],
+      exams: [
+        EXAM,
+        Object.assign({}, EXAM, {
+          id: 'e2', student_id: 's2', total_net: 40.5, estimated_score: 160,
+          exam_results: [{ subject_code: 'turkce', correct: 10, wrong: 5, blank: 5, net: 8.33 }]
+        })
+      ]
+    }
+  }, (w, body) => {
+    if (!body.includes('Elif Yılmaz') || !body.includes('Mert Demir')) return 'öğrenciler tabloda yok';
+    if (!body.includes('Sınıf ortalaması')) return 'sınıf ortalaması kartı yok';
+
+    const table = w.document.querySelector('#compare-table');
+    if (!table) return 'tablo yok';
+
+    const firstRow = table.querySelector('tbody tr');
+    if (!firstRow || firstRow.textContent.indexOf('Elif') < 0) {
+      return 'varsayılan sıralama (net azalan) yok: ' + (firstRow && firstRow.textContent.trim().slice(0, 40));
+    }
+
+    const search = w.document.querySelector('#compare-search');
+    search.value = 'mert';
+    search.dispatchEvent(new w.Event('input', { bubbles: true }));
+
+    const rowsAfter = w.document.querySelectorAll('#compare-table tbody tr');
+    if (rowsAfter.length !== 1) return 'arama sonucu 1 satır olmalı, gelen: ' + rowsAfter.length;
+    if (rowsAfter[0].textContent.indexOf('Mert') < 0) return 'arama yanlış satırı bıraktı';
     return true;
   });
 

@@ -255,11 +255,85 @@
     return instance;
   }
 
+  /* Sınıf karşılaştırma — öğrencilerin son netleri (yatay çubuk) */
+  function studentNets(canvas, rows) {
+    if (!window.Chart || !canvas || !rows.length) return null;
+    fontDefaults();
+    destroy(canvas);
+
+    var brand = brandColor();
+    var sorted = rows.slice().sort(function (a, b) { return b.net - a.net; });
+    var colors = sorted.map(function (r, i) {
+      return i < 3 ? withAlpha(brand, 0.85) : withAlpha(brand, 0.35);
+    });
+
+    var instance = new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels: sorted.map(function (r) { return r.name; }),
+        datasets: [{
+          label: 'Son net',
+          data: sorted.map(function (r) { return r.net; }),
+          backgroundColor: colors,
+          borderRadius: 5,
+          maxBarThickness: 20
+        }]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { beginAtZero: true, grid: { color: '#eef0f6' }, border: { display: false } },
+          y: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 11 } } }
+        }
+      }
+    });
+    charts.set(canvas, instance);
+    return instance;
+  }
+
+  /* Sınıf karşılaştırma — ders bazlı ortalama net */
+  function classSubjects(canvas, labels, values) {
+    if (!window.Chart || !canvas || !labels.length) return null;
+    fontDefaults();
+    destroy(canvas);
+
+    var brand = brandColor();
+    var instance = new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: 'Ortalama net',
+          data: values,
+          backgroundColor: withAlpha(brand, 0.6),
+          borderRadius: 6,
+          maxBarThickness: 42
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          y: { beginAtZero: true, grid: { color: '#eef0f6' }, border: { display: false } },
+          x: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 11 } } }
+        }
+      }
+    });
+    charts.set(canvas, instance);
+    return instance;
+  }
+
   window.LGSCharts = {
     netTrend: netTrend,
     scoreTrend: scoreTrend,
     subjectRadar: subjectRadar,
     studyBars: studyBars,
-    topicDonut: topicDonut
+    topicDonut: topicDonut,
+    studentNets: studentNets,
+    classSubjects: classSubjects
   };
 })();
