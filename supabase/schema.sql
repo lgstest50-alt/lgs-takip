@@ -163,6 +163,18 @@ create table if not exists public.students (
 );
 
 -- ---------------------------------------------------------------------------
+-- 4b) Eğitim ekibi (bir öğrenciye birden fazla öğretmen/koç)
+--     is_owner: öğrenciyi oluşturan/atayan eğitimci
+-- ---------------------------------------------------------------------------
+create table if not exists public.student_teachers (
+  student_id uuid not null references public.students(id) on delete cascade,
+  teacher_id uuid not null references public.profiles(id) on delete cascade,
+  is_owner   boolean not null default false,
+  created_at timestamptz not null default now(),
+  primary key (student_id, teacher_id)
+);
+
+-- ---------------------------------------------------------------------------
 -- 5) Deneme sınavları + ders bazlı sonuçlar
 --    LGS'de 3 yanlış 1 doğruyu götürür:  net = doğru - yanlış/3
 --    (Önceki tasarımdaki /4 formülü LGS için yanlıştı, düzeltildi.)
@@ -261,6 +273,7 @@ create index if not exists study_logs_student_idx on public.study_logs (student_
 create index if not exists students_coach_idx on public.students (coach_profile_id);
 create index if not exists students_parent_idx on public.students (parent_profile_id);
 create index if not exists students_profile_idx on public.students (profile_id);
+create index if not exists student_teachers_teacher_idx on public.student_teachers (teacher_id);
 
 -- ---------------------------------------------------------------------------
 -- 11) Yardımcı fonksiyonlar
@@ -297,13 +310,26 @@ language sql stable security definer set search_path = public, pg_temp as $$
   ) or public.is_staff();
 $$;
 
-create or replace function public.can_edit_student(s_id uuid) returns boolean
+create or replace function public.is_student_teacher(s_id uuid) returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
   select exists (
-    select 1 from public.students s
-     where s.id = s_id
-       and (s.coach_profile_id = auth.uid() or public.is_admin())
+    select 1 from public.student_teachers st
+     where st.student_id = s_id and st.teacher_id = auth.uid()
   );
+$$;
+
+create or replace function public.is_student_owner(s_id uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (
+    select 1 from public.student_teachers st
+     where st.student_id = s_id and st.teacher_id = auth.uid() and st.is_owner
+  );
+$$;
+
+-- Yazma yetkisi: ekip üyeliği veya yönetici
+create or replace function public.can_edit_student(s_id uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select public.is_admin() or public.is_student_teacher(s_id);
 $$;
 
 -- Öğrenci/velinin iletişimde olduğu kişilerin profil id'leri
@@ -374,6 +400,22 @@ drop trigger if exists exams_touch on public.exams;
 create trigger exams_touch before update on public.exams
   for each row execute function public.touch_updated_at();
 
+create or replace function public.sync_student_owner() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if new.coach_profile_id is not null then
+    insert into public.student_teachers (student_id, teacher_id, is_owner)
+    values (new.id, new.coach_profile_id, true)
+    on conflict (student_id, teacher_id) do update set is_owner = true;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists students_sync_owner on public.students;
+create trigger students_sync_owner
+  after insert or update of coach_profile_id on public.students
+  for each row execute function public.sync_student_owner();
+
 -- ---------------------------------------------------------------------------
 -- 13) Yeni kullanıcı → profil
 --     GÜVENLİK: kayıt sırasında istemciden gelen role alanına GÜVENİLMEZ.
@@ -442,6 +484,8 @@ begin
   return v_id;
 end $$;
 
+revoke all on function public.link_parent_by_code(text) from public, anon;
+revoke all on function public.link_student_by_code(text) from public, anon;
 grant execute on function public.link_parent_by_code(text) to authenticated;
 grant execute on function public.link_student_by_code(text) to authenticated;
 
@@ -528,6 +572,7 @@ begin
   return v_id;
 end $$;
 
+revoke all on function public.save_exam(uuid, date, text, text, text, text, jsonb, uuid) from public, anon;
 grant execute on function public.save_exam(uuid, date, text, text, text, text, jsonb, uuid) to authenticated;
 
 
@@ -544,6 +589,7 @@ alter table public.student_topics enable row level security;
 alter table public.study_logs     enable row level security;
 alter table public.notes          enable row level security;
 alter table public.goals          enable row level security;
+alter table public.student_teachers enable row level security;
 
 -- profiles ------------------------------------------------------------------
 drop policy if exists profiles_select on public.profiles;
@@ -586,7 +632,27 @@ drop policy if exists students_update on public.students;
 create policy students_update on public.students
   for update to authenticated
   using (public.can_edit_student(id))
-  with check (public.is_admin() or coach_profile_id = auth.uid());
+  with check (public.is_admin() or public.is_student_teacher(id));
+
+-- student_teachers -----------------------------------------------------------
+drop policy if exists student_teachers_select on public.student_teachers;
+create policy student_teachers_select on public.student_teachers
+  for select to authenticated
+  using (public.can_view_student(student_id));
+
+drop policy if exists student_teachers_insert on public.student_teachers;
+create policy student_teachers_insert on public.student_teachers
+  for insert to authenticated
+  with check (public.is_admin() or public.is_student_owner(student_id));
+
+drop policy if exists student_teachers_delete on public.student_teachers;
+create policy student_teachers_delete on public.student_teachers
+  for delete to authenticated
+  using (
+    public.is_admin()
+    or (public.is_student_owner(student_id) and teacher_id <> auth.uid())
+    or (teacher_id = auth.uid() and not is_owner)
+  );
 
 drop policy if exists students_delete on public.students;
 create policy students_delete on public.students
@@ -770,6 +836,8 @@ grant select, insert, update, delete on
   public.study_logs, public.notes, public.goals
   to authenticated;
 
+grant select, insert, delete on public.student_teachers to authenticated;
+
 grant select on public.subjects, public.topics to authenticated;
 grant select, insert, update, delete on public.profiles to authenticated;
 
@@ -777,6 +845,7 @@ grant select, insert, update, delete on public.profiles to authenticated;
 revoke update on public.profiles from authenticated;
 grant update (full_name, phone, avatar_url) on public.profiles to authenticated;
 
+revoke all on public.student_teachers from anon;
 revoke all on public.subjects, public.topics from anon;
 revoke all on public.profiles, public.students, public.exams, public.exam_results,
   public.student_topics, public.study_logs, public.notes, public.goals from anon;

@@ -280,6 +280,39 @@
       return res.data || [];
     },
 
+    teachers: async function () {
+      var res = await db.from('profiles')
+        .select('id, full_name, role')
+        .in('role', ['teacher', 'coach', 'admin'])
+        .order('full_name');
+      if (res.error) throw res.error;
+      return res.data || [];
+    },
+
+    studentTeachers: async function (studentId) {
+      var res = await db.from('student_teachers')
+        .select('*, teacher:profiles(full_name, role)')
+        .eq('student_id', studentId);
+      if (res.error) throw res.error;
+      return res.data || [];
+    },
+
+    addTeacher: async function (studentId, teacherId) {
+      var res = await db.from('student_teachers')
+        .insert({ student_id: studentId, teacher_id: teacherId })
+        .select('*').single();
+      if (res.error) throw res.error;
+      return res.data;
+    },
+
+    removeTeacher: async function (studentId, teacherId) {
+      var res = await db.from('student_teachers')
+        .delete()
+        .eq('student_id', studentId)
+        .eq('teacher_id', teacherId);
+      if (res.error) throw res.error;
+    },
+
     student: async function (id) {
       var res = await db.from('students').select('*').eq('id', id).maybeSingle();
       if (res.error) throw res.error;

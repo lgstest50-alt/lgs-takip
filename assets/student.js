@@ -18,6 +18,7 @@
   var notes = [];
   var goal = null;
   var logs = [];
+  var team = [];
   var currentTab = 'genel';
 
   var content = h.$('#detail-content');
@@ -69,7 +70,8 @@
         L.data.topicState(studentId),
         L.data.notes(studentId),
         L.data.goal(studentId),
-        L.data.studyLogs(studentId, 30)
+        L.data.studyLogs(studentId, 30),
+        L.data.studentTeachers(studentId)
       ]);
       student = results[0];
       exams = results[1];
@@ -77,6 +79,7 @@
       notes = results[3];
       goal = results[4];
       logs = results[5];
+      team = results[6];
     } catch (err) {
       content.innerHTML = '<div class="card"><div class="form-error">' + h.esc(L.humanError(err)) + '</div></div>';
       throw err;
@@ -180,6 +183,8 @@
       (focus.length ? focusListHtml(focus) : '<div class="empty"><p>Tekrar gerektiren konu işaretlenmemiş.</p></div>') +
       '</div>';
 
+    html += teamCard();
+
     content.innerHTML = html;
 
     if (exams.length) {
@@ -190,6 +195,107 @@
     window.LGSCharts.topicDonut(h.$('#c-donut'), counts);
     if (logs.length) window.LGSCharts.studyBars(h.$('#c-study'), logs);
     bindQuickLog();
+    bindTeamCard();
+  }
+
+  /* ------------------------------------------------------- eğitim ekibi */
+  function teamCard() {
+    var rows = team.map(function (member) {
+      var name = (member.teacher && member.teacher.full_name) || 'İsimsiz eğitimci';
+      var role = member.teacher && member.teacher.role;
+      return '<div class="topic-row">' +
+        '<div class="avatar" style="width:28px;height:28px;font-size:12px">' + h.esc(h.initials(name)) + '</div>' +
+        '<span class="topic-name">' + h.esc(name) + '</span>' +
+        (member.is_owner ? '<span class="badge badge-brand">Kurucu</span>' : '') +
+        '<span class="badge">' + h.esc(h.roleLabel(role)) + '</span>' +
+        (h.isStaff(me.role)
+          ? '<button class="btn btn-sm btn-danger" data-remove-teacher="' + h.esc(member.teacher_id) + '">Çıkar</button>'
+          : '') +
+        '</div>';
+    }).join('');
+
+    return '<div class="card" style="margin-top:16px">' +
+      '<div class="card-head"><h2>Eğitim ekibi</h2>' +
+      '<span class="card-sub">' + team.length + ' eğitimci</span>' +
+      '<div class="spacer"></div>' +
+      (h.isStaff(me.role) ? '<button class="btn btn-sm btn-primary" id="add-teacher">+ Eğitimci ekle</button>' : '') +
+      '</div>' +
+      (team.length
+        ? '<div class="topic-list">' + rows + '</div>'
+        : '<div class="empty"><p>Bu öğrenciye henüz eğitimci atanmamış.</p></div>') +
+      '</div>';
+  }
+
+  function bindTeamCard() {
+    var addBtn = h.$('#add-teacher');
+    if (addBtn) addBtn.addEventListener('click', openAddTeacher);
+
+    h.$$('[data-remove-teacher]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var teacherId = btn.getAttribute('data-remove-teacher');
+        var member = team.find(function (t) { return t.teacher_id === teacherId; });
+        var name = (member && member.teacher && member.teacher.full_name) || 'Bu eğitimci';
+
+        if (!confirm(name + ' bu öğrencinin ekibinden çıkarılsın mı?\n\nDaha önce girdiği veriler silinmez.')) return;
+
+        btn.disabled = true;
+        try {
+          await L.data.removeTeacher(studentId, teacherId);
+          L.toast('Eğitimci çıkarıldı.', 'ok');
+          await reload();
+        } catch (err) {
+          btn.disabled = false;
+          L.toast(L.humanError(err), 'err');
+        }
+      });
+    });
+  }
+
+  async function openAddTeacher() {
+    var all;
+    try {
+      all = await L.data.teachers();
+    } catch (err) {
+      L.toast(L.humanError(err), 'err');
+      return;
+    }
+
+    var assigned = {};
+    team.forEach(function (t) { assigned[t.teacher_id] = true; });
+    var options = all.filter(function (p) { return !assigned[p.id]; });
+
+    if (!options.length) {
+      L.toast('Eklenebilecek başka eğitimci yok. Yeni eğitimci hesabı yönetici tarafından açılır.', 'err');
+      return;
+    }
+
+    var box = L.modal(
+      '<h2>Eğitimci ekle</h2>' +
+      '<div class="field"><label>Eğitimci</label><select name="teacher">' +
+      options.map(function (p) {
+        return '<option value="' + h.esc(p.id) + '">' + h.esc(p.full_name || 'İsimsiz') +
+          ' — ' + h.esc(h.roleLabel(p.role)) + '</option>';
+      }).join('') + '</select></div>' +
+      '<p class="card-sub">Eklenen eğitimci deneme girebilir, konu işaretleyebilir, not ve hedef ekleyebilir.</p>' +
+      '<div class="modal-actions"><button class="btn" data-close>Vazgeç</button>' +
+      '<button class="btn btn-primary" id="add-teacher-save">Ekle</button></div>'
+    );
+
+    box.querySelector('[data-close]').addEventListener('click', L.closeModal);
+
+    box.querySelector('#add-teacher-save').addEventListener('click', async function () {
+      var btn = this;
+      btn.disabled = true;
+      try {
+        await L.data.addTeacher(studentId, box.querySelector('[name=teacher]').value);
+        L.closeModal();
+        L.toast('Eğitimci eklendi.', 'ok');
+        await reload();
+      } catch (err) {
+        btn.disabled = false;
+        L.toast(L.humanError(err), 'err');
+      }
+    });
   }
 
   /* Öğretmen/koç için günlük soru kaydı */

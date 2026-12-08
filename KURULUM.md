@@ -199,6 +199,22 @@ Rapor içeriği: dönem özeti, net trendi grafiği, ders bazlı ortalamalar,
 son deneme dökümü, konu durumu, tekrar edilecek konular ve eğitimci notları.
 Telefonda da çalışır (iOS: Paylaş → Yazdır → PDF olarak kaydet).
 
+## Çoklu eğitimci
+
+Bir öğrenciye birden fazla öğretmen/koç atanabilir:
+
+1. Öğrenci detayı → **Genel** → **Eğitim ekibi**
+2. **+ Eğitimci ekle** → listeden seç
+3. Eklenen eğitimci deneme girebilir, konu işaretleyebilir, not ve hedef ekleyebilir
+4. **Kurucu** (öğrenciyi oluşturan) diğer eğitimcileri ekleyip çıkarabilir; herkes kendini çıkarabilir
+
+Yeni eğitimci hesabı: kişi kendi kaydolur (öğrenci olarak), sonra SQL ile rolü yükseltilir:
+
+```sql
+update public.profiles set role = 'teacher'
+ where id = (select id from auth.users where email = 'yeni.egitimci@ornek.com');
+```
+
 ## PDF / OCR ile deneme girme
 
 Öğrenci detayı → **Denemeler → 📄 PDF'ten yükle**.
@@ -238,6 +254,7 @@ fonksiyonu/tabloyu değiştirir; mevcut veriler korunur.
 | Dosya | Ne yapar |
 |---|---|
 | `2026-12-06-save-exam-edit.sql` | `save_exam` fonksiyonuna `p_exam_id` ekler (deneme düzenleme) |
+| `2026-12-08-student-teachers.sql` | Çoklu eğitimci: `student_teachers` tablosu + yetki politikaları |
 
 Alternatif: `schema.sql` dosyasının tamamı da idempotenttir, baştan çalıştırılabilir.
 

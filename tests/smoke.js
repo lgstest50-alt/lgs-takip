@@ -55,9 +55,14 @@ function makeDb(opts) {
     notes: optsDefault.notes,
     goals: optsDefault.goals,
     study_logs: optsDefault.logs,
+    student_teachers: [
+      { student_id: 's1', teacher_id: 'u1', is_owner: true, teacher: { full_name: 'Veli Kişi', role: 'coach' } },
+      { student_id: 's1', teacher_id: 'c1', is_owner: false, teacher: { full_name: 'Koç Kişi', role: 'coach' } }
+    ],
     profiles: [
       { id: 'u1', role: optsDefault.role, full_name: 'Veli Kişi', email: 'v@x.com' },
-      { id: 'c1', role: 'coach', full_name: 'Koç Kişi', email: 'k@x.com' }
+      { id: 'c1', role: 'coach', full_name: 'Koç Kişi', email: 'k@x.com' },
+      { id: 'c2', role: 'teacher', full_name: 'İkinci Eğitimci', email: 'k2@x.com' }
     ]
   };
 
@@ -72,6 +77,7 @@ function makeDb(opts) {
     const api = {
       select() { return api; },
       eq(col, val) { state.filters.push((r) => r[col] === val); return api; },
+      in(col, vals) { state.filters.push((r) => vals.indexOf(r[col]) >= 0); return api; },
       gte(col, val) { state.filters.push((r) => String(r[col]) >= String(val)); return api; },
       order() { return api; },
       limit() { return api; },
@@ -369,6 +375,45 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
     const link = w.document.querySelector('#open-report');
     if (!link) return 'rapor bağlantısı yok';
     if (link.getAttribute('href') !== 'rapor.html?id=s1') return 'bağlantı hatalı: ' + link.getAttribute('href');
+    return true;
+  });
+
+  ok &= await run('ekip: koç eğitimci listesini görür ve ekleyebilir', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'coach'
+  }, async (w, body) => {
+    const tick = () => new Promise((r) => setTimeout(r, 50));
+
+    if (!body.includes('Eğitim ekibi')) return 'ekip kartı yok';
+    if (!body.includes('Koç Kişi')) return 'mevcut eğitimci listelenmedi';
+
+    const addBtn = w.document.querySelector('#add-teacher');
+    if (!addBtn) return 'eğitimci ekle butonu yok';
+    addBtn.click();
+    await tick();
+
+    const modal = w.document.querySelector('.modal');
+    if (!modal) return 'ekleme penceresi açılmadı';
+
+    const select = modal.querySelector('[name=teacher]');
+    if (!select) return 'eğitimci seçimi yok';
+    if (select.options.length !== 1) return 'eklenebilir eğitimci sayısı 1 olmalı, gelen: ' + select.options.length;
+    if (select.options[0].value !== 'c2') return 'yanlış eğitimci listelendi: ' + select.options[0].value;
+
+    modal.querySelector('#add-teacher-save').click();
+    await tick();
+
+    const rows = w.supabase.__db.__tables.student_teachers || [];
+    if (rows.length !== 3) return 'ekip satırı eklenmedi (satır: ' + rows.length + ')';
+    if (!rows.some((r) => r.teacher_id === 'c2')) return 'yeni eğitimci kaydedilmedi';
+    return true;
+  });
+
+  ok &= await run('ekip: veli listeyi görür, düzenleyemez', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'parent'
+  }, (w, body) => {
+    if (!body.includes('Eğitim ekibi')) return 'veli ekip kartını görmüyor';
+    if (w.document.querySelector('#add-teacher')) return 'veliye ekleme butonu görünmüş';
+    if (w.document.querySelector('[data-remove-teacher]')) return 'veliye çıkarma butonu görünmüş';
     return true;
   });
 

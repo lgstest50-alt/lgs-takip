@@ -68,6 +68,7 @@
 - [x] Şifre sıfırlama — `Şifremi unuttum` → e-posta → `sifre-yenile.html`
 - [x] OCR — taranmış PDF'ler için Tesseract.js (tarayıcıda, ~2 MB model)
 - [x] PDF ayrıştırıcı sağlamlaştırma — soru sayısı sütunu, birleşik satırlar, Türkçe büyük İ
+- [x] Çoklu eğitimci — `student_teachers` ekibi, kurucu/üye ayrımı
 - [x] PWA (manifest + service worker + ikonlar), mobil alt menü
 - [x] Vercel yapılandırması + güvenlik başlıkları
 - [x] Kurulum dokümanı
@@ -114,7 +115,8 @@ lgs-takip/
 | Tablo | Amaç | Yazma yetkisi |
 |---|---|---|
 | `profiles` | Kullanıcı + rol | Kendi adı/telefonu; rol değiştirilemez |
-| `students` | Öğrenci kaydı, davet kodları | Koç (kendi öğrencisi), admin |
+| `students` | Öğrenci kaydı, davet kodları | Ekip üyesi, admin |
+| `student_teachers` | Öğrencinin eğitim ekibi (kurucu + üyeler) | Kurucu ekler/çıkarır |
 | `subjects` / `topics` | Ders ve konu referansı | Yalnızca şema (seed) |
 | `exams` / `exam_results` | Deneme + ders sonuçları | Koç, admin |
 | `student_topics` | Konu durumu | Koç, admin |
