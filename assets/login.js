@@ -25,6 +25,7 @@
     bindTabs();
     bindLogin();
     bindRegister();
+    bindForgot();
 
     // Zaten oturum varsa panele geç
     L.auth.session().then(function (session) {
@@ -154,4 +155,52 @@
       }
     });
   }
+
+  function bindForgot() {
+    var link = h.$('#forgot-link');
+    if (!link) return;
+
+    link.addEventListener('click', function (e) {
+      e.preventDefault();
+      hideMessages();
+
+      var currentEmail = (h.$('#login-email') || {}).value || '';
+      var box = L.modal(
+        '<h2>Şifre sıfırlama</h2>' +
+        '<p class="card-sub">Hesabınızın e-posta adresini girin. Sıfırlama bağlantısı e-postanıza gönderilir.</p>' +
+        '<div class="field"><label>E-posta</label>' +
+        '<input class="input" name="email" type="email" autocomplete="email" required value="' + h.esc(currentEmail) + '" /></div>' +
+        '<div class="form-error" id="reset-error" hidden></div>' +
+        '<div class="modal-actions"><button class="btn" data-close>Vazgeç</button>' +
+        '<button class="btn btn-primary" id="reset-send">Bağlantı gönder</button></div>'
+      );
+
+      box.querySelector('[data-close]').addEventListener('click', L.closeModal);
+
+      box.querySelector('#reset-send').addEventListener('click', async function () {
+        var btn = this;
+        var errorBox2 = box.querySelector('#reset-error');
+        var email = box.querySelector('[name=email]').value.trim();
+
+        errorBox2.hidden = true;
+        if (!email) {
+          errorBox2.hidden = false;
+          errorBox2.textContent = 'E-posta adresini girin.';
+          return;
+        }
+
+        btn.disabled = true;
+        try {
+          await L.auth.resetPassword(email);
+          L.closeModal();
+          showInfo('Sıfırlama bağlantısı gönderildi. Gelen kutunuzu ve spam klasörünü kontrol edin.');
+        } catch (err) {
+          btn.disabled = false;
+          errorBox2.hidden = false;
+          errorBox2.textContent = L.humanError(err);
+        }
+      });
+    });
+  }
+
 })();

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>LGS Takip · Yeni şifre</title>
+  <meta name="theme-color" content="#4f46e5" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-mark">LGS</div>
+        <h1 data-site-name>LGS Takip</h1>
+        <p class="card-sub">Yeni şifre belirle</p>
+      </div>
+
+      <div class="card">
+        <div id="pw-loading" class="empty">
+          <p>Bağlantı doğrulanıyor…</p>
+        </div>
+
+        <form id="pw-form" hidden>
+          <p class="card-sub" style="margin-bottom:14px">
+            Hesabınız için yeni bir şifre belirleyin.
+          </p>
+          <div class="field">
+            <label for="pw1">Yeni şifre</label>
+            <input class="input" id="pw1" name="password" type="password" minlength="6"
+                   autocomplete="new-password" required />
+            <span class="hint">En az 6 karakter.</span>
+          </div>
+          <div class="field">
+            <label for="pw2">Yeni şifre (tekrar)</label>
+            <input class="input" id="pw2" name="password2" type="password" minlength="6"
+                   autocomplete="new-password" required />
+          </div>
+          <div class="form-error" id="pw-error" hidden></div>
+          <button class="btn btn-primary" type="submit" style="width:100%">Şifreyi güncelle</button>
+        </form>
+
+        <div id="pw-invalid" hidden>
+          <div class="empty" style="padding-top:8px">
+            <div class="big">⏳</div>
+            <h2>Bağlantı geçersiz</h2>
+            <p id="pw-invalid-msg" class="card-sub">
+              Bağlantının süresi dolmuş veya daha önce kullanılmış olabilir.
+              Giriş ekranından yeni bir sıfırlama bağlantısı isteyebilirsiniz.
+            </p>
+            <a class="btn btn-primary" href="index.html">Giriş ekranına dön</a>
+          </div>
+        </div>
+
+        <div id="pw-done" hidden>
+          <div class="empty" style="padding-top:8px">
+            <div class="big">✅</div>
+            <h2>Şifreniz güncellendi</h2>
+            <p class="card-sub">Panele yönlendiriliyorsunuz…</p>
+            <a class="btn btn-primary" href="panel.html">Panele git</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
+  <script src="assets/config.js" defer></script>
+  <script src="assets/core.js" defer></script>
+  <script src="assets/sifre-yenile.js" defer></script>
+</body>
+</html>

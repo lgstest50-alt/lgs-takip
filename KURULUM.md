@@ -199,6 +199,21 @@ Rapor içeriği: dönem özeti, net trendi grafiği, ders bazlı ortalamalar,
 son deneme dökümü, konu durumu, tekrar edilecek konular ve eğitimci notları.
 Telefonda da çalışır (iOS: Paylaş → Yazdır → PDF olarak kaydet).
 
+## Şifre sıfırlama
+
+1. Giriş ekranı → **Şifremi unuttum** → e-posta adresini girin
+2. Gelen e-postadaki bağlantı `sifre-yenile.html` sayfasını açar
+3. Yeni şifre belirlenir, oturum açılır
+
+**Gereksinim:** Supabase → Authentication → URL Configuration → **Redirect URLs**
+listesinde `https://SITENIZ/**` bulunmalı. Yoksa bağlantı Site URL'e döner ve
+"süresi dolmuş" ekranı çıkar.
+
+**E-posta gelmiyorsa:** Supabase'in varsayılan e-posta servisi saatte çok az
+gönderim yapar ve genelde spam'e düşer. Kalıcı çözüm:
+Authentication → Emails → **SMTP Settings** → kendi SMTP'nizi tanımlayın
+(Resend, Brevo veya Gmail uygulama şifresi — hepsinin ücretsiz katmanı var).
+
 ## Şema güncellemeleri
 
 İlk kurulumdan sonra şemada değişiklik olursa `supabase/migrations/` altındaki

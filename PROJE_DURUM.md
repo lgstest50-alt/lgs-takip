@@ -65,6 +65,7 @@
 - [x] Günlük soru/süre girişi (koç) + 14 günlük grafik
 - [x] Gelişim raporu (`rapor.html`) — yazdır/PDF, grafik + tablolar + notlar
 - [x] Sınıf karşılaştırma (`karsilastirma.html`) — sıralanabilir tablo + iki grafik
+- [x] Şifre sıfırlama — `Şifremi unuttum` → e-posta → `sifre-yenile.html`
 - [x] PWA (manifest + service worker + ikonlar), mobil alt menü
 - [x] Vercel yapılandırması + güvenlik başlıkları
 - [x] Kurulum dokümanı
@@ -75,7 +76,6 @@
 - [ ] Push bildirimi (yeni deneme / not)
 - [ ] OCR ile taranmış PDF desteği
 - [ ] Audit log (kim, ne zaman, hangi kaydı değiştirdi)
-- [ ] Şifre sıfırlama akışı (Supabase e-posta şablonları)
 
 ---
 

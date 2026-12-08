@@ -125,10 +125,25 @@ function makeDb(opts) {
       return Promise.resolve({ data: 'x', error: null });
     },
     auth: {
-      getSession: async () => ({ data: { session: { user: { id: 'u1', email: 'v@x.com' } } }, error: null }),
+      getSession: async () => ({
+        data: { session: optsDefault.noSession ? null : { user: { id: 'u1', email: 'v@x.com' } } },
+        error: null
+      }),
       signInWithPassword: async () => ({ data: {}, error: null }),
       signUp: async () => ({ data: {}, error: null }),
-      signOut: async () => ({ error: null })
+      signOut: async () => ({ error: null }),
+      resetPasswordForEmail: async (email, options) => {
+        (client.__calls = client.__calls || []).push({ name: 'resetPasswordForEmail', args: { email, options } });
+        return { data: {}, error: null };
+      },
+      updateUser: async (attrs) => {
+        (client.__calls = client.__calls || []).push({ name: 'updateUser', args: attrs });
+        return { data: { user: { id: 'u1' } }, error: null };
+      },
+      onAuthStateChange: (cb) => {
+        client.__authCb = cb;
+        return { data: { subscription: { unsubscribe() {} } } };
+      }
     },
     channel() { return { on() { return this; }, subscribe() { return this; } }; }
   };
@@ -172,7 +187,8 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
     'panel.html': 'assets/panel.js',
     'student-detail.html': 'assets/student.js',
     'rapor.html': 'assets/report.js',
-    'karsilastirma.html': 'assets/karsilastirma.js'
+    'karsilastirma.html': 'assets/karsilastirma.js',
+    'sifre-yenile.html': 'assets/sifre-yenile.js'
   };
   w.eval(read(PAGE_SCRIPT[page] || 'assets/student.js'));
 
@@ -353,6 +369,70 @@ async function run(name, { page, url, role, dbOpts, skipConfigure }, check) {
     const link = w.document.querySelector('#open-report');
     if (!link) return 'rapor bağlantısı yok';
     if (link.getAttribute('href') !== 'rapor.html?id=s1') return 'bağlantı hatalı: ' + link.getAttribute('href');
+    return true;
+  });
+
+  ok &= await run('şifre sıfırlama: bağlantı isteği gönderilir', {
+    page: 'index.html', url: 'index.html', role: 'parent', dbOpts: { noSession: true }
+  }, async (w) => {
+    const tick = () => new Promise((r) => setTimeout(r, 40));
+
+    const link = w.document.querySelector('#forgot-link');
+    if (!link) return 'Şifremi unuttum bağlantısı yok';
+    link.click();
+    await tick();
+
+    const modal = w.document.querySelector('.modal');
+    if (!modal) return 'sıfırlama penceresi açılmadı';
+
+    modal.querySelector('[name=email]').value = 'veli@ornek.com';
+    modal.querySelector('#reset-send').click();
+    await tick();
+
+    const calls = (w.supabase.__db.__calls || []).filter((c) => c.name === 'resetPasswordForEmail');
+    if (!calls.length) return 'sıfırlama isteği gönderilmedi';
+    if (calls[0].args.email !== 'veli@ornek.com') return 'e-posta hatalı: ' + calls[0].args.email;
+    if (!/sifre-yenile\.html$/.test(calls[0].args.options.redirectTo)) {
+      return 'redirectTo hatalı: ' + calls[0].args.options.redirectTo;
+    }
+    return true;
+  });
+
+  ok &= await run('şifre sıfırlama: yeni şifre formu ve doğrulama', {
+    page: 'sifre-yenile.html', url: 'sifre-yenile.html', role: 'parent'
+  }, async (w) => {
+    const tick = () => new Promise((r) => setTimeout(r, 60));
+
+    await tick();
+    const form = w.document.querySelector('#pw-form');
+    if (!form || form.hidden) return 'yeni şifre formu görünmedi';
+
+    form.querySelector('#pw1').value = '123';
+    form.querySelector('#pw2').value = '123';
+    form.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+    await tick();
+
+    const err = w.document.querySelector('#pw-error');
+    if (!err || err.hidden) return 'kısa şifre uyarısı yok';
+
+    form.querySelector('#pw1').value = 'yeni123';
+    form.querySelector('#pw2').value = 'yeni123';
+    form.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+    await tick();
+
+    const calls = (w.supabase.__db.__calls || []).filter((c) => c.name === 'updateUser');
+    if (!calls.length) return 'şifre güncelleme çağrılmadı';
+    if (calls[0].args.password !== 'yeni123') return 'şifre yanlış gitti';
+    return true;
+  });
+
+  ok &= await run('şifre sıfırlama: süresi dolmuş bağlantı uyarısı', {
+    page: 'sifre-yenile.html', url: 'sifre-yenile.html?error_code=otp_expired', role: 'parent'
+  }, (w) => {
+    const invalid = w.document.querySelector('#pw-invalid');
+    if (!invalid || invalid.hidden) return 'geçersiz bağlantı uyarısı görünmedi';
+    const form = w.document.querySelector('#pw-form');
+    if (form && !form.hidden) return 'geçersiz bağlantıda form açık kalmış';
     return true;
   });
 

@@ -208,6 +208,22 @@
       return res.data;
     },
 
+    resetPassword: async function (email) {
+      if (!db) throw new Error('setup-required');
+      var res = await db.auth.resetPasswordForEmail(String(email).trim(), {
+        redirectTo: new URL('sifre-yenile.html', location.href).href
+      });
+      if (res.error) throw res.error;
+    },
+
+    updatePassword: async function (password) {
+      if (!db) throw new Error('setup-required');
+      var res = await db.auth.updateUser({ password: password });
+      if (res.error) throw res.error;
+      cache.me = undefined;
+      return res.data;
+    },
+
     signOut: async function () {
       cache.me = undefined;
       try {
