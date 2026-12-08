@@ -195,6 +195,20 @@ create table if not exists public.code_attempts (
   locked_until timestamptz
 );
 
+-- Eğitimci davetleri
+create table if not exists public.teacher_invites (
+  id         uuid primary key default gen_random_uuid(),
+  code       text not null unique
+             default upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)),
+  role       public.user_role not null default 'teacher'
+             check (role in ('teacher', 'coach')),
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '7 days',
+  used_by    uuid references public.profiles(id) on delete set null,
+  used_at    timestamptz
+);
+
 -- ---------------------------------------------------------------------------
 -- 5) Deneme sınavları + ders bazlı sonuçlar
 --    LGS'de 3 yanlış 1 doğruyu götürür:  net = doğru - yanlış/3
@@ -297,6 +311,8 @@ create index if not exists students_profile_idx on public.students (profile_id);
 create index if not exists student_teachers_teacher_idx on public.student_teachers (teacher_id);
 create index if not exists viewer_access_student_idx on public.viewer_access (student_id);
 create index if not exists viewer_access_user_idx on public.viewer_access (user_id);
+create index if not exists teacher_invites_code_idx on public.teacher_invites (code);
+create index if not exists teacher_invites_created_idx on public.teacher_invites (created_at desc);
 
 -- ---------------------------------------------------------------------------
 -- 11) Yardımcı fonksiyonlar
@@ -591,6 +607,61 @@ revoke all on function public.rotate_viewer_code(uuid) from public, anon;
 grant execute on function public.redeem_student_code(text) to authenticated;
 grant execute on function public.rotate_viewer_code(uuid) to authenticated;
 
+create or replace function public.create_teacher_invite(p_role text default 'teacher')
+returns text
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_role public.user_role;
+  v_code text;
+begin
+  if not public.is_staff() then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+
+  v_role := case when p_role = 'coach' then 'coach'::public.user_role
+                 else 'teacher'::public.user_role end;
+
+  insert into public.teacher_invites (role, created_by)
+  values (v_role, auth.uid())
+  returning code into v_code;
+
+  return v_code;
+end $$;
+
+create or replace function public.redeem_teacher_invite(p_code text)
+returns text
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_inv public.teacher_invites;
+begin
+  if auth.uid() is null then
+    raise exception 'not_authenticated';
+  end if;
+
+  select * into v_inv
+    from public.teacher_invites
+   where code = upper(trim(p_code))
+     and used_at is null
+     and expires_at > now()
+   for update;
+
+  if v_inv.id is null then
+    raise exception 'invalid_invite';
+  end if;
+
+  update public.profiles set role = v_inv.role where id = auth.uid();
+  update public.teacher_invites
+     set used_by = auth.uid(), used_at = now()
+   where id = v_inv.id;
+
+  return v_inv.role::text;
+end $$;
+
+revoke all on function public.create_teacher_invite(text) from public, anon;
+revoke all on function public.redeem_teacher_invite(text) from public, anon;
+grant execute on function public.create_teacher_invite(text) to authenticated;
+grant execute on function public.redeem_teacher_invite(text) to authenticated;
+
 -- ---------------------------------------------------------------------------
 -- 14b) Denemeyi tek işlemde kaydet / düzenle (exam + ders sonuçları atomik)
 --      p_exam_id null → yeni kayıt, dolu → güncelleme.
@@ -694,6 +765,7 @@ alter table public.goals          enable row level security;
 alter table public.student_teachers enable row level security;
 alter table public.viewer_access    enable row level security;
 alter table public.code_attempts    enable row level security;
+alter table public.teacher_invites  enable row level security;
 
 -- profiles ------------------------------------------------------------------
 drop policy if exists profiles_select on public.profiles;
@@ -748,6 +820,11 @@ drop policy if exists student_teachers_insert on public.student_teachers;
 create policy student_teachers_insert on public.student_teachers
   for insert to authenticated
   with check (public.is_admin() or public.is_student_owner(student_id));
+
+drop policy if exists teacher_invites_select on public.teacher_invites;
+create policy teacher_invites_select on public.teacher_invites
+  for select to authenticated
+  using (public.is_staff());
 
 drop policy if exists viewer_access_select on public.viewer_access;
 create policy viewer_access_select on public.viewer_access
@@ -952,6 +1029,9 @@ grant select, insert, update, delete on
 
 grant select, insert, delete on public.student_teachers to authenticated;
 grant select on public.viewer_access to authenticated;
+grant select on public.teacher_invites to authenticated;
+revoke insert, update, delete on public.teacher_invites from authenticated;
+revoke all on public.teacher_invites from anon;
 revoke all on public.viewer_access from anon;
 revoke all on public.code_attempts from authenticated, anon;
 

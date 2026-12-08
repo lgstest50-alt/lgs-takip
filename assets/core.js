@@ -146,6 +146,7 @@
     if (/User already registered/i.test(msg)) return 'Bu e-posta adresi zaten kayıtlı.';
     if (/Password should be at least/i.test(msg)) return 'Şifre en az 6 karakter olmalı.';
     if (/invalid_code/i.test(msg)) return 'Kod geçersiz. Kontrol edip yeniden deneyin.';
+    if (/invalid_invite/i.test(msg)) return 'Davet kodu geçersiz, kullanılmış veya süresi dolmuş.';
     if (/too_many_attempts/i.test(msg)) return 'Çok fazla yanlış deneme. 15 dakika sonra tekrar deneyin.';
     if (/not_authenticated/i.test(msg)) return 'Oturum bulunamadı, sayfayı yenileyip tekrar deneyin.';
     if (/anonymous/i.test(msg)) return 'Kod ile giriş şu an kapalı: yöneticinin Supabase\'de "Anonymous sign-ins" ayarını açması gerekiyor.';
@@ -473,6 +474,18 @@
 
     redeemCode: async function (code) {
       var res = await db.rpc('redeem_student_code', { p_code: code });
+      if (res.error) throw res.error;
+      return res.data;
+    },
+
+    createTeacherInvite: async function (role) {
+      var res = await db.rpc('create_teacher_invite', { p_role: role || 'teacher' });
+      if (res.error) throw res.error;
+      return res.data;
+    },
+
+    redeemTeacherInvite: async function (code) {
+      var res = await db.rpc('redeem_teacher_invite', { p_code: code });
       if (res.error) throw res.error;
       return res.data;
     },

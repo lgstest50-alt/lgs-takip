@@ -116,7 +116,17 @@ update public.profiles
 4. Sitede **Eğitimci girişi** sekmesinden giriş yapın
 
 > `handle_new_user` tetikleyicisi profil satırını otomatik oluşturur.
-> Yeni eğitimciler için de aynı yol izlenir.
+> Bu yol yalnızca **ilk** eğitimci/yönetici içindir.
+
+### Sonraki eğitimciler: davet ile
+
+1. Eğitimci paneli → **Eğitimciler** → **+ Davet oluştur** → rol seç (Öğretmen / Koç)
+2. Oluşan 10 haneli kodu eğitimciye iletin (**7 gün**, tek kullanım)
+3. Eğitimci sitede **Eğitimci girişi → "Davet kodum var"** formundan kendi hesabını açar
+4. Kod girilince hesabı otomatik olarak öğretmen/koç rolüne yükselir
+
+E-posta doğrulaması açıksa: kayıttan sonra bağlantıya tıklayıp giriş yaptığında
+davet kodu otomatik uygulanır.
 
 ## 6) İlk akış testi
 
@@ -260,6 +270,7 @@ fonksiyonu/tabloyu değiştirir; mevcut veriler korunur.
 | `2026-12-06-save-exam-edit.sql` | `save_exam` fonksiyonuna `p_exam_id` ekler (deneme düzenleme) |
 | `2026-12-08-student-teachers.sql` | Çoklu eğitimci: `student_teachers` tablosu + yetki politikaları |
 | `2026-12-08-viewer-codes.sql` | Kod ile giriş: `viewer_code`, `viewer_access`, deneme sayacı |
+| `2026-12-09-teacher-invites.sql` | Eğitimci davetleri: `teacher_invites` + davet fonksiyonları |
 
 Alternatif: `schema.sql` dosyasının tamamı da idempotenttir, baştan çalıştırılabilir.
 

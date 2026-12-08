@@ -28,6 +28,7 @@
     bindCodeForm();
     bindStaffForm();
     bindForgot();
+    bindInvite();
 
     resumeSession();
   }
@@ -131,6 +132,7 @@
       var data = new FormData(form);
       try {
         await L.auth.signIn(String(data.get('email') || ''), String(data.get('password') || ''));
+        await consumePendingInvite();
         location.replace('panel.html');
       } catch (err) {
         btn.disabled = false;
@@ -186,4 +188,85 @@
       });
     });
   }
+
+  /* Eğitimci daveti: kendi hesabını oluşturur, kodla rol alır */
+  async function consumePendingInvite() {
+    var code = sessionStorage.getItem('lgs_pending_invite');
+    if (!code) return;
+    sessionStorage.removeItem('lgs_pending_invite');
+    try {
+      await L.data.redeemTeacherInvite(code);
+      L.toast('Eğitimci yetkisi tanımlandı.', 'ok');
+    } catch (err) {
+      L.toast('Davet kullanılamadı: ' + L.humanError(err), 'err');
+    }
+  }
+
+  function bindInvite() {
+    var link = h.$('#invite-link');
+    if (!link) return;
+
+    link.addEventListener('click', function (event) {
+      event.preventDefault();
+      hideMessages();
+
+      var box = L.modal(
+        '<h2>Eğitimci hesabı oluştur</h2>' +
+        '<p class="card-sub">Okulunuzdan aldığınız davet koduyla kendi hesabınızı açın.</p>' +
+        '<div class="field"><label>Davet kodu</label>' +
+        '<input class="input" name="code" maxlength="10" autocomplete="off" spellcheck="false" ' +
+        'style="text-transform:uppercase;letter-spacing:3px;text-align:center" required /></div>' +
+        '<div class="field"><label>Ad soyad</label>' +
+        '<input class="input" name="full_name" maxlength="120" autocomplete="name" required /></div>' +
+        '<div class="field"><label>E-posta</label>' +
+        '<input class="input" name="email" type="email" autocomplete="email" required /></div>' +
+        '<div class="field"><label>Şifre</label>' +
+        '<input class="input" name="password" type="password" minlength="6" autocomplete="new-password" required />' +
+        '<span class="hint">En az 6 karakter.</span></div>' +
+        '<div class="form-error" id="invite-error" hidden></div>' +
+        '<div class="modal-actions"><button class="btn" data-close>Vazgeç</button>' +
+        '<button class="btn btn-primary" id="invite-register">Hesap oluştur</button></div>'
+      );
+
+      box.querySelector('[data-close]').addEventListener('click', L.closeModal);
+
+      box.querySelector('#invite-register').addEventListener('click', async function () {
+        var btn = this;
+        var err = box.querySelector('#invite-error');
+        err.hidden = true;
+
+        var code = box.querySelector('[name=code]').value.trim().toUpperCase();
+        var name = box.querySelector('[name=full_name]').value.trim();
+        var email = box.querySelector('[name=email]').value.trim();
+        var password = box.querySelector('[name=password]').value;
+
+        if (!code) { err.hidden = false; err.textContent = 'Davet kodunu girin.'; return; }
+        if (!name) { err.hidden = false; err.textContent = 'Ad soyad girin.'; return; }
+        if (password.length < 6) { err.hidden = false; err.textContent = 'Şifre en az 6 karakter olmalı.'; return; }
+
+        btn.disabled = true;
+        try {
+          var result = await L.auth.signUp({ email: email, password: password, fullName: name, role: 'student' });
+
+          if (result.session) {
+            await L.data.redeemTeacherInvite(code);
+            L.toast('Hesap açıldı, eğitimci yetkisi tanımlandı.', 'ok');
+            location.replace('panel.html');
+            return;
+          }
+
+          // E-posta doğrulaması açıksa: kodu sakla, girişte kullanılacak
+          sessionStorage.setItem('lgs_pending_invite', code);
+          L.closeModal();
+          showInfo('Hesap oluşturuldu. E-postanıza gelen doğrulama bağlantısına tıklayıp giriş yapın; ' +
+                   'davet kodunuz otomatik uygulanacak.');
+        } catch (e2) {
+          btn.disabled = false;
+          err.hidden = false;
+          err.textContent = L.humanError(e2);
+        }
+      });
+    });
+  }
+
 })();

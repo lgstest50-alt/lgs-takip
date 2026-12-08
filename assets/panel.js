@@ -77,10 +77,11 @@
   async function staffView() {
     content.innerHTML = skeleton();
 
-    var students, exams;
+    var students, exams, staff;
     try {
       students = await L.data.students();
       exams = await allExams();
+      staff = await L.data.teachers().catch(function () { return []; });
     } catch (err) {
       content.innerHTML = errorCard(L.humanError(err));
       return;
@@ -129,6 +130,21 @@
       '<input class="input" id="student-search" placeholder="Öğrenci ara…" style="max-width:220px" />' +
       '<button class="btn btn-primary" id="add-student">+ Öğrenci ekle</button></div>' +
       '<div id="students-table"></div></div>';
+
+    html += '<div class="card" id="egitimciler" style="margin-top:16px">' +
+      '<div class="card-head"><h2>Eğitimciler</h2>' +
+      '<span class="card-sub">' + staff.length + ' kişi</span>' +
+      '<div class="spacer"></div>' +
+      '<button class="btn btn-primary" id="invite-teacher">+ Davet oluştur</button></div>' +
+      (staff.length
+        ? '<table class="table"><thead><tr><th>Ad</th><th>Rol</th></tr></thead><tbody>' +
+          staff.map(function (p) {
+            return '<tr><td>' + h.esc(p.full_name || '—') + '</td>' +
+              '<td><span class="badge">' + h.esc(h.roleLabel(p.role)) + '</span></td></tr>';
+          }).join('') + '</tbody></table>'
+        : '<div class="empty"><p>Henüz eğitimci yok.</p></div>') +
+      '<p class="card-sub" style="margin-top:10px">Yeni eğitimci kendi kaydolur, davet koduyla rol alır.</p>' +
+      '</div>';
 
     content.innerHTML = html;
 
@@ -189,6 +205,57 @@
 
     var addBtn = h.$('#add-student');
     if (addBtn) addBtn.addEventListener('click', openStudentModal);
+
+    var inviteBtn = h.$('#invite-teacher');
+    if (inviteBtn) inviteBtn.addEventListener('click', openInviteModal);
+
+    function openInviteModal() {
+      var box = L.modal(
+        '<h2>Eğitimci daveti</h2>' +
+        '<p class="card-sub">Davet kodu 7 gün geçerlidir ve yalnızca bir kez kullanılabilir.</p>' +
+        '<div class="field"><label>Rol</label><select name="role">' +
+        '<option value="teacher">Öğretmen</option>' +
+        '<option value="coach">Rehber / Koç</option></select></div>' +
+        '<div class="form-error" id="invite-error" hidden></div>' +
+        '<div class="modal-actions"><button class="btn" data-close>Vazgeç</button>' +
+        '<button class="btn btn-primary" id="invite-create">Davet oluştur</button></div>'
+      );
+
+      box.querySelector('[data-close]').addEventListener('click', L.closeModal);
+
+      box.querySelector('#invite-create').addEventListener('click', async function () {
+        var btn = this;
+        var err = box.querySelector('#invite-error');
+        err.hidden = true;
+        btn.disabled = true;
+        try {
+          var code = await L.data.createTeacherInvite(box.querySelector('[name=role]').value);
+          L.closeModal();
+
+          var done = L.modal(
+            '<h2>Davet hazır</h2>' +
+            '<p class="card-sub">Bu kodu eğitimciye iletin. Kendi hesabını oluştururken girecek.</p>' +
+            '<div class="field"><input class="input num" readonly value="' + h.esc(code) + '" ' +
+            'style="text-align:center;font-size:22px;letter-spacing:4px" /></div>' +
+            '<div class="modal-actions"><button class="btn" data-copy>Kopyala</button>' +
+            '<button class="btn btn-primary" data-close>Tamam</button></div>'
+          );
+          done.querySelector('[data-close]').addEventListener('click', L.closeModal);
+          done.querySelector('[data-copy]').addEventListener('click', async function () {
+            try {
+              await navigator.clipboard.writeText(code);
+              L.toast('Kod kopyalandı.', 'ok');
+            } catch (e2) {
+              L.toast('Kopyalanamadı; kodu elle seçin.', 'err');
+            }
+          });
+        } catch (err2) {
+          btn.disabled = false;
+          err.hidden = false;
+          err.textContent = L.humanError(err2);
+        }
+      });
+    }
 
     function openStudentModal() {
       var box = L.modal(

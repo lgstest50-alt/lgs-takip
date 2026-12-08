@@ -32,6 +32,7 @@
 | K8 | Öğrenci + veli için **tek görüntüleme kodu** (e-posta/şifre yok) | Aile için sıfır sürtünme; yazma yetkisi eğitimcide kalır | ✅ |
 | K11 | Kodla girişte **anonim oturum + `viewer_access`** | RLS korunur, tarayıcıda secret yok | ✅ |
 | K12 | Kod 8 hane + 5 yanlışta 15 dk kilit + "kodu yenile" | Kaba kuvvet ve kod sızmasına karşı | ✅ |
+| K13 | Eğitimci hesapları **davet koduyla** açılır (koç davet eder) | service_role anahtarı tarayıcıya girmeden hesap açılışı | ✅ |
 | K9 | Net formülü **doğru − yanlış/3** | LGS'de 3 yanlış 1 doğruyu götürür (önceki tasarımdaki /4 yanlıştı) | ✅ |
 | K10 | Tahmini puan = 100 + 400 × (ağırlıklı net / 270) | Resmî formül standart puana dayanır; bu bir **tahmindir** | ✅ |
 
@@ -73,6 +74,7 @@
 - [x] Çoklu eğitimci — `student_teachers` ekibi, kurucu/üye ayrımı
 - [x] Kod ile giriş — öğrenci/veli tek kod, eğitimci e-posta+şifre
 - [x] Kodu yenileme — eski cihazların erişimini düşürür
+- [x] Eğitimci daveti — koç 7 günlük tek kullanımlık kod üretir, eğitimci kendi şifresini belirler
 - [x] PWA (manifest + service worker + ikonlar), mobil alt menü
 - [x] Vercel yapılandırması + güvenlik başlıkları
 - [x] Kurulum dokümanı
@@ -122,6 +124,7 @@ lgs-takip/
 | `students` | Öğrenci kaydı, davet kodları | Ekip üyesi, admin |
 | `student_teachers` | Öğrencinin eğitim ekibi (kurucu + üyeler) | Kurucu ekler/çıkarır |
 | `viewer_access` | Hangi cihaz hangi öğrenciyi görüyor | Yalnızca RPC (kod) ile |
+| `teacher_invites` | Eğitimci davet kodları (7 gün, tek kullanım) | Koç/öğretmen oluşturur, eğitimci kullanır |
 | `subjects` / `topics` | Ders ve konu referansı | Yalnızca şema (seed) |
 | `exams` / `exam_results` | Deneme + ders sonuçları | Koç, admin |
 | `student_topics` | Konu durumu | Koç, admin |

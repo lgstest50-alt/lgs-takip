@@ -131,6 +131,8 @@ function makeDb(opts) {
       client.__calls.push({ name, args });
       if (name === 'redeem_student_code') return Promise.resolve({ data: 's1', error: null });
       if (name === 'rotate_viewer_code') return Promise.resolve({ data: 'ZZZZ9999', error: null });
+      if (name === 'create_teacher_invite') return Promise.resolve({ data: 'INVITE1234', error: null });
+      if (name === 'redeem_teacher_invite') return Promise.resolve({ data: 'teacher', error: null });
       return Promise.resolve({ data: 'x', error: null });
     },
     auth: {
@@ -143,7 +145,10 @@ function makeDb(opts) {
         (client.__calls = client.__calls || []).push({ name: 'signInAnonymously', args: {} });
         return { data: { user: { id: 'anon-1' }, session: {} }, error: null };
       },
-      signUp: async () => ({ data: {}, error: null }),
+      signUp: async (opts) => {
+        (client.__calls = client.__calls || []).push({ name: 'signUp', args: opts });
+        return { data: { session: {} }, error: null };
+      },
       signOut: async () => ({ error: null }),
       resetPasswordForEmail: async (email, options) => {
         (client.__calls = client.__calls || []).push({ name: 'resetPasswordForEmail', args: { email, options } });
@@ -682,6 +687,69 @@ async function run(name, { page, url, role, dbOpts, skipConfigure, ignoreNavigat
   ok &= await run('görüntüleme kodu: veliye kod kartı gösterilmez', {
     page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'parent'
   }, (w) => (w.document.querySelector('#rotate-viewer-code') === null) || 'veliye kodu yenile butonu görünmüş');
+
+  ok &= await run('eğitimci daveti: koç davet oluşturabilir', {
+    page: 'panel.html', url: 'panel.html', role: 'coach'
+  }, async (w, body) => {
+    const tick = () => new Promise((r) => setTimeout(r, 60));
+
+    if (!body.includes('Eğitimciler')) return 'eğitimciler kartı yok';
+    if (!body.includes('Davet oluştur')) return 'davet butonu yok';
+
+    const btn = w.document.querySelector('#invite-teacher');
+    if (!btn) return 'davet butonu DOM’da yok';
+    btn.click();
+    await tick();
+
+    const modal = w.document.querySelector('.modal');
+    if (!modal) return 'davet penceresi açılmadı';
+
+    modal.querySelector('#invite-create').click();
+    await tick();
+
+    const calls = (w.supabase.__db.__calls || []).filter((c) => c.name === 'create_teacher_invite');
+    if (!calls.length) return 'davet oluşturma çağrılmadı';
+    if (calls[0].args.p_role !== 'teacher') return 'rol hatalı: ' + calls[0].args.p_role;
+
+    const done = w.document.querySelector('.modal');
+    const codeInput = done && done.querySelector('input');
+    if (!codeInput || codeInput.value !== 'INVITE1234') {
+      return 'davet kodu gösterilmedi: ' + (codeInput ? codeInput.value : 'input yok');
+    }
+    return true;
+  });
+
+  ok &= await run('eğitimci daveti: kayıt + rol yükseltme', {
+    page: 'index.html', url: 'index.html', role: 'coach',
+    dbOpts: { noSession: true }, ignoreNavigation: true
+  }, async (w) => {
+    const tick = () => new Promise((r) => setTimeout(r, 80));
+
+    const link = w.document.querySelector('#invite-link');
+    if (!link) return 'davet bağlantısı yok';
+    link.click();
+    await tick();
+
+    const modal = w.document.querySelector('.modal');
+    if (!modal) return 'kayıt penceresi açılmadı';
+
+    modal.querySelector('[name=code]').value = 'invite1234';
+    modal.querySelector('[name=full_name]').value = 'Yeni Eğitimci';
+    modal.querySelector('[name=email]').value = 'yeni@ornek.com';
+    modal.querySelector('[name=password]').value = 'gizli123';
+    modal.querySelector('#invite-register').click();
+    await tick();
+
+    const calls = w.supabase.__db.__calls || [];
+    const signup = calls.filter((c) => c.name === 'signUp');
+    if (!signup.length) return 'kayıt çağrılmadı';
+    if (signup[0].args.email !== 'yeni@ornek.com') return 'e-posta hatalı';
+
+    const redeem = calls.filter((c) => c.name === 'redeem_teacher_invite');
+    if (!redeem.length) return 'davet kodu uygulanmadı';
+    if (redeem[0].args.p_code !== 'INVITE1234') return 'kod büyük harfe çevrilmedi: ' + redeem[0].args.p_code;
+    return true;
+  });
 
   console.log(ok ? '\nTÜM TESTLER GEÇTİ' : '\nBAZI TESTLER BAŞARISIZ');
   process.exit(ok ? 0 : 1);
