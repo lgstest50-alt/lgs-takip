@@ -148,6 +148,8 @@
     if (/invalid_code/i.test(msg)) return 'Kod geçersiz. Kontrol edip yeniden deneyin.';
     if (/too_many_attempts/i.test(msg)) return 'Çok fazla yanlış deneme. 15 dakika sonra tekrar deneyin.';
     if (/not_authenticated/i.test(msg)) return 'Oturum bulunamadı, sayfayı yenileyip tekrar deneyin.';
+    if (/anonymous/i.test(msg)) return 'Kod ile giriş şu an kapalı: yöneticinin Supabase\'de "Anonymous sign-ins" ayarını açması gerekiyor.';
+    if (/PGRST202|Could not find the function/i.test(msg)) return 'Sunucu güncellemesi eksik: SQL Editor\'de son migration çalıştırılmalı.';
     if (/forbidden/i.test(msg)) return 'Bu işlem için yetkiniz yok.';
     if (/too_many_questions/i.test(msg)) return 'Doğru + yanlış + boş toplamı, dersin soru sayısını aşıyor.';
     if (/invalid_exam_type/i.test(msg)) return 'Geçersiz sınav türü.';
