@@ -241,12 +241,28 @@
 
     signOut: async function () {
       cache.me = undefined;
+
+      // Önce YEREL oturumu sil: ağ isteğine bağlı değil, anında etkili.
+      // (Varsayılan 'global' çıkış, sunucu yanıt vermezse oturumu silmez ve
+      //  giriş ekranı hemen ardından otomatik geri yönlendirme yapıyordu.)
       try {
-        if (db) await db.auth.signOut();
+        if (db) await db.auth.signOut({ scope: 'local' });
       } catch (err) {
-        // Ağ hatası olsa da yerel oturumu kapat ve giriş ekranına dön
         console.warn('[lgs] signOut:', err && err.message);
       }
+
+      // Emniyet: kalan oturum anahtarlarını temizle
+      try {
+        Object.keys(window.localStorage || {}).forEach(function (key) {
+          if (key.indexOf('sb-') === 0 && key.indexOf('-auth-token') >= 0) {
+            window.localStorage.removeItem(key);
+          }
+        });
+      } catch (err) { /* özel mod */ }
+
+      // Giriş ekranı bir kez otomatik yönlendirme yapmasın
+      try { window.sessionStorage.setItem('lgs_just_logged_out', '1'); } catch (err) {}
+
       location.replace('index.html');
     },
 

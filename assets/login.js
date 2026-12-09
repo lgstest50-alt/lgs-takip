@@ -36,6 +36,12 @@
   /* Oturum zaten varsa doğru sayfaya gönder */
   async function resumeSession() {
     try {
+      // Çıkıştan hemen sonra giriş ekranı kendini geri yönlendirmesin
+      if (sessionStorage.getItem('lgs_just_logged_out')) {
+        sessionStorage.removeItem('lgs_just_logged_out');
+        return;
+      }
+
       var session = await L.auth.session();
       if (!session) return;
 

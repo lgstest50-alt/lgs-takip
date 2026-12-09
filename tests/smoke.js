@@ -151,7 +151,10 @@ function makeDb(opts) {
         (client.__calls = client.__calls || []).push({ name: 'signUp', args: opts });
         return { data: { session: {} }, error: null };
       },
-      signOut: async () => ({ error: null }),
+      signOut: async (opts) => {
+        (client.__calls = client.__calls || []).push({ name: 'signOut', args: opts || {} });
+        return { error: null };
+      },
       resetPasswordForEmail: async (email, options) => {
         (client.__calls = client.__calls || []).push({ name: 'resetPasswordForEmail', args: { email, options } });
         return { data: {}, error: null };
@@ -811,6 +814,21 @@ async function run(name, { page, url, role, dbOpts, skipConfigure, ignoreNavigat
     const redeem = calls.filter((c) => c.name === 'redeem_teacher_invite');
     if (!redeem.length) return 'davet kodu uygulanmadı';
     if (redeem[0].args.p_code !== 'INVITE1234') return 'kod büyük harfe çevrilmedi: ' + redeem[0].args.p_code;
+    return true;
+  });
+
+  ok &= await run('çıkış: yerel oturum silinir ve girişe dönülür', {
+    page: 'panel.html', url: 'panel.html', role: 'coach', ignoreNavigation: true
+  }, async (w) => {
+    const links = w.document.querySelectorAll('[data-signout]');
+    if (!links.length) return 'çıkış bağlantısı yok';
+    links[0].click();
+    await new Promise((r) => setTimeout(r, 80));
+
+    const calls = (w.supabase.__db.__calls || []).filter((c) => c.name === 'signOut');
+    if (!calls.length) return 'signOut çağrılmadı';
+    if (calls[0].args.scope !== 'local') return 'yerel kapsam kullanılmadı: ' + calls[0].args.scope;
+    if (w.sessionStorage.getItem('lgs_just_logged_out') !== '1') return 'çıkış işareti konmadı';
     return true;
   });
 
