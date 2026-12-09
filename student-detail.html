@@ -39,10 +39,11 @@
 
   <div class="main">
     <header class="topbar">
-      <a class="btn btn-ghost btn-sm" href="panel.html">← Panel</a>
+      <a class="btn btn-ghost btn-sm" href="panel.html" title="Panele dön" aria-label="Panele dön">←</a>
       <h1 data-student-name>Öğrenci</h1>
       <div class="spacer"></div>
       <a class="btn btn-ghost btn-sm" id="open-report" href="rapor.html">📄 Rapor</a>
+      <button class="btn btn-ghost btn-sm mobile-only" data-signout>Çıkış</button>
       <div class="user-chip">
         <div class="avatar" data-user-initials>?</div>
         <div class="user-meta">
@@ -69,13 +70,7 @@
   </div>
 </div>
 
-<nav class="bottomnav">
-  <a href="panel.html"><span class="ico">←</span> Panel</a>
-  <a href="#genel" data-tab-nav="genel" class="active"><span class="ico">📊</span> Genel</a>
-  <a href="#denemeler" data-tab-nav="denemeler"><span class="ico">📝</span> Deneme</a>
-  <a href="#konular" data-tab-nav="konular"><span class="ico">📚</span> Konu</a>
-  <a href="#" data-signout><span class="ico">↩︎</span> Çıkış</a>
-</nav>
+
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>

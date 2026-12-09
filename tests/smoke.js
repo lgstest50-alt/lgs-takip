@@ -832,6 +832,22 @@ async function run(name, { page, url, role, dbOpts, skipConfigure, ignoreNavigat
     return true;
   });
 
+  ok &= await run('detay: mobil gezinme sadeleşti', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'coach'
+  }, (w) => {
+    if (w.document.querySelector('.bottomnav')) return 'detay sayfasında hâlâ alt menü var';
+
+    const back = w.document.querySelectorAll('.topbar a[href="panel.html"]');
+    if (back.length !== 1) return 'üst çubukta panel bağlantısı ' + back.length + ' adet';
+
+    const logout = w.document.querySelector('.topbar [data-signout]');
+    if (!logout) return 'mobil için çıkış düğmesi yok';
+
+    const tabs = w.document.querySelectorAll('#tabs button[data-tab]');
+    if (tabs.length !== 6) return 'sekme sayısı beklenmedik: ' + tabs.length;
+    return true;
+  });
+
   console.log(ok ? '\nTÜM TESTLER GEÇTİ' : '\nBAZI TESTLER BAŞARISIZ');
   process.exit(ok ? 0 : 1);
 })();
