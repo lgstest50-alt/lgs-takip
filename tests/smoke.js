@@ -845,6 +845,10 @@ async function run(name, { page, url, role, dbOpts, skipConfigure, ignoreNavigat
 
     const tabs = w.document.querySelectorAll('#tabs button[data-tab]');
     if (tabs.length !== 6) return 'sekme sayısı beklenmedik: ' + tabs.length;
+
+    if (w.document.querySelectorAll('.sidebar [data-tab-nav]').length) {
+      return 'yan menüde sekme bağlantıları hâlâ duruyor';
+    }
     return true;
   });
 
