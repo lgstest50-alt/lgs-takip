@@ -126,7 +126,7 @@
         '<div class="stat-hint">son deneme öncekinden düşük</div></div>' +
       '</div>';
 
-    html += '<div class="card" id="ogrenciler" style="margin-top:16px">' +
+    html += '<div class="card" style="margin-top:16px">' +
       '<div class="card-head"><h2>Öğrenciler</h2><div class="spacer"></div>' +
       '<input class="input" id="student-search" placeholder="Öğrenci ara…" style="max-width:220px" />' +
       (canManage ? '<button class="btn btn-primary" id="add-student">+ Öğrenci ekle</button>' : '') + '</div>' +

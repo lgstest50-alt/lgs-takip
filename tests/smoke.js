@@ -403,6 +403,8 @@ async function run(name, { page, url, role, dbOpts, skipConfigure, ignoreNavigat
     if (side.length !== 1) return 'yan menüde karşılaştırma bağlantısı ' + side.length + ' adet';
     if (bottom.length !== 1) return 'alt menüde karşılaştırma bağlantısı ' + bottom.length + ' adet';
 
+    if (w.document.querySelector('a[href="#ogrenciler"]')) return 'boşa giden Öğrenciler bağlantısı duruyor';
+
     const version = w.document.querySelector('[data-app-version]');
     if (!version) return 'sürüm etiketi yok';
     if (!/Sürüm \d{4}-/.test(version.textContent)) return 'sürüm metni beklenmedik: ' + version.textContent;
