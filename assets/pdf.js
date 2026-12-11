@@ -216,6 +216,11 @@
 
   /* Soru sayısı sütununu atlayabilmek için toplamı sığan üçlüyü arar. */
   function pickTriple(nums, maxTotal) {
+    // "Soru Doğru Yanlış Boş Net" düzeni: ilk sayı dersin soru sayısıysa atla
+    if (nums.length >= 4 && nums[0] === maxTotal) {
+      return { correct: nums[1], wrong: nums[2], blank: nums[3] };
+    }
+
     for (var i = 0; i + 2 < nums.length; i++) {
       var c = nums[i], w = nums[i + 1], b = nums[i + 2];
       if (c + w + b <= maxTotal) return { correct: c, wrong: w, blank: b };

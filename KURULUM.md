@@ -275,6 +275,9 @@ OCR notları:
 - Model "fast" sürümüdür; düşük çözünürlüklü veya eğik taramalarda hata yapabilir
 - **Sonuçlar her zaman forma önizlenir; kaydetmeden önce kontrol edin**
 
+Okuma testi için örnek belge: [`docs/ornek-8-sinif-lgs-sonuc.pdf`](docs/ornek-8-sinif-lgs-sonuc.pdf)
+— 8. sınıf LGS düzeni, "Soru / Doğru / Yanlış / Boş / Net" tablosu, gerçek veri içermez.
+
 ## Şifre sıfırlama
 
 1. Giriş ekranı → **Şifremi unuttum** → e-posta adresini girin

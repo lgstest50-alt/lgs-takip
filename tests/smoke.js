@@ -484,6 +484,17 @@ async function run(name, { page, url, role, dbOpts, skipConfigure, ignoreNavigat
       }
     }
 
+    // "Soru Doğru Yanlış Boş Net" düzeni (örnek PDF'lerde olduğu gibi)
+    var withSoru = w.LGSPdf.parseLines(['Türkçe 20 15 3 2 14,00']);
+    if (!withSoru.rows.length || withSoru.rows[0].correct !== 15 || withSoru.rows[0].blank !== 2) {
+      return 'Soru sütunlu satır hatalı: ' + JSON.stringify(withSoru.rows);
+    }
+
+    var withoutSoru = w.LGSPdf.parseLines(['Türkçe 15 3 2']);
+    if (!withoutSoru.rows.length || withoutSoru.rows[0].correct !== 15) {
+      return 'Soru sütunsuz satır hatalı: ' + JSON.stringify(withoutSoru.rows);
+    }
+
     // OCR sütunları birleştirirse iki ders tek satırda gelebilir
     var merged = w.LGSPdf.parseLines(['TÜRKÇE 15 3 2 MATEMATİK 12 6 2']);
     var codes = merged.rows.map(function (r) { return r.subject_code; }).sort().join(',');
