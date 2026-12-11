@@ -865,6 +865,23 @@ async function run(name, { page, url, role, dbOpts, skipConfigure, ignoreNavigat
     return true;
   });
 
+  ok &= await run('detay genel: ödev özeti görünür', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'coach',
+    dbOpts: {
+      assignments: [
+        { id: 'a1', student_id: 's1', subject_code: 'matematik', title: 'Üslü sayılar testi',
+          question_target: 40, due_date: '2026-12-12', status: 'assigned', created_at: '2026-12-10' }
+      ]
+    }
+  }, (w, body) => {
+    if (!body.includes('Ödevler')) return 'genel sekmede ödev kartı yok';
+    if (!body.includes('Üslü sayılar testi')) return 'ödev listelenmedi';
+
+    const link = w.document.querySelector('a[href="#odev"]');
+    if (!link) return 'ödev sekmesine bağlantı yok';
+    return true;
+  });
+
   ok &= await run('panel: açık ödevler listelenir (koç)', {
     page: 'panel.html', url: 'panel.html', role: 'coach',
     dbOpts: {

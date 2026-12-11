@@ -192,6 +192,8 @@
       (canManage ? quickLogForm() : '') + '</div>' +
       '</div>';
 
+    html += assignmentsSummaryCard();
+
     html += '<div class="card" style="margin-top:16px"><div class="card-head"><h2>Odaklanılacak konular</h2>' +
       '<span class="card-sub">' + focus.length + ' konu</span></div>' +
       (focus.length ? focusListHtml(focus) : '<div class="empty"><p>Tekrar gerektiren konu işaretlenmemiş.</p></div>') +
@@ -261,6 +263,41 @@
         }
       });
     }
+  }
+
+  /* ------------------------------------------------------------- ödevler */
+  function assignmentsSummaryCard() {
+    var today = new Date().toISOString().slice(0, 10);
+    var open = assignments.filter(function (a) { return a.status === 'assigned'; });
+    var overdue = open.filter(function (a) { return a.due_date && a.due_date < today; }).length;
+
+    var sorted = open.slice().sort(function (a, b) {
+      return String(a.due_date || '9999-12-31').localeCompare(String(b.due_date || '9999-12-31'));
+    }).slice(0, 5);
+
+    var rows = sorted.map(function (a) {
+      var late = a.due_date && a.due_date < today;
+      var subject = h.SUBJECT_SHORT[a.subject_code] || subjectName(a.subject_code);
+      return '<div class="topic-row">' +
+        '<span class="badge">' + h.esc(subject) + '</span>' +
+        '<span class="topic-name">' + h.esc(a.title) +
+          (a.question_target ? ' <span class="card-sub">(' + h.fmtInt(a.question_target) + ' soru)</span>' : '') +
+        '</span>' +
+        '<span class="badge' + (late ? ' badge-bad' : '') + '">' +
+          (a.due_date ? h.fmtDate(a.due_date) : '—') + '</span>' +
+        '</div>';
+    }).join('');
+
+    return '<div class="card" style="margin-top:16px">' +
+      '<div class="card-head"><h2>Ödevler</h2>' +
+      '<span class="card-sub">' + open.length + ' açık' +
+      (overdue ? ' · ' + overdue + ' geciken' : '') + '</span>' +
+      '<div class="spacer"></div>' +
+      '<a class="btn btn-sm" href="#odev">Tümü →</a></div>' +
+      (sorted.length
+        ? '<div class="topic-list">' + rows + '</div>'
+        : '<div class="empty"><p>Açık ödev yok.</p></div>') +
+      '</div>';
   }
 
   /* ------------------------------------------------------- eğitim ekibi */
