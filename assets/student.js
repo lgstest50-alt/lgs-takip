@@ -688,7 +688,8 @@
   function offerOcr(file, result) {
     var reason = result.reason === 'no-text-layer'
       ? 'Bu PDF taranmış görüntü içeriyor; seçilebilir metin yok.'
-      : 'PDF\'te deneme tablosu tanınamadı.';
+      : 'PDF\'te LGS deneme tablosu tanınamadı. Dosya farklı bir sınıf seviyesine (5–7) ' +
+        'ya da farklı bir tablo düzenine ait olabilir.';
 
     var box = L.modal(
       '<h2>PDF okunamadı</h2>' +

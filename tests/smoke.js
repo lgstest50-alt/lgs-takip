@@ -832,6 +832,28 @@ async function run(name, { page, url, role, dbOpts, skipConfigure, ignoreNavigat
     return true;
   });
 
+  ok &= await run('PDF: kaydırılmış (Unicode eşlemesiz) font çözülür', {
+    page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'coach'
+  }, (w) => {
+    const enc = (text) => Array.from(text).map((ch) => {
+      const c = ch.charCodeAt(0);
+      if (c === 0x20) return ' ';
+      if (c < 0x80) return String.fromCharCode(c - 0x1d);
+      return String.fromCharCode(c - 0x3e);
+    }).join('');
+
+    const shifted = enc('TÜRKÇE 20 15 3 2');
+    if (!w.LGSPdf.isShiftedText([shifted])) return 'kaydırılmış metin algılanmadı';
+
+    const parsed = w.LGSPdf.parseLines([shifted]);
+    if (!parsed.rows.length) return 'çözülen satır ayrıştırılamadı';
+    const row = parsed.rows[0];
+    if (row.subject_code !== 'turkce' || row.correct !== 15 || row.wrong !== 3) {
+      return 'değerler hatalı: ' + JSON.stringify(row);
+    }
+    return true;
+  });
+
   ok &= await run('panel: açık ödevler listelenir (koç)', {
     page: 'panel.html', url: 'panel.html', role: 'coach',
     dbOpts: {

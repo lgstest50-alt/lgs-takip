@@ -28,6 +28,33 @@
     { code: 'ingilizce', re: /ingilizce|yabanci\s*dil/ }
   ];
 
+  /* Bazı yayınevi PDF'leri, Unicode eşlemesi olmayan alt küme font kullanır:
+     harf kodları ASCII'den 0x1D, Türkçe karakterler 0x3E kaydırılmış olur.
+     Bu durumda çıkan metin okunamaz; kaydırarak geri çözeriz. */
+  function isShiftedText(lines) {
+    var text = (lines || []).join(' ');
+    if (!text) return false;
+
+    var control = 0;
+    for (var i = 0; i < text.length; i++) {
+      var code = text.charCodeAt(i);
+      if (code < 0x20 && code !== 0x09 && code !== 0x0A && code !== 0x0D) control++;
+    }
+    return control > Math.max(5, text.length * 0.005);
+  }
+
+  function decodeShiftedLine(line) {
+    var out = '';
+    for (var i = 0; i < line.length; i++) {
+      var code = line.charCodeAt(i);
+      if (code === 0x20) out += ' ';
+      else if (code < 0x80) out += String.fromCharCode(code + 0x1D);
+      else if (code <= 0xFF) out += String.fromCharCode(code + 0x3E);
+      else out += line.charAt(i);
+    }
+    return out;
+  }
+
   /* Türkçe karakterleri 1:1 ASCII'ye indirger; indeksler korunur. */
   function normalizeLine(line) {
     return String(line)
@@ -200,11 +227,16 @@
   }
 
   /* Bir satırda birden fazla ders olabilir (OCR sütunları birleştirebilir). */
-  function parseLines(lines) {
+  function parseLines(rawLines) {
     var found = {};
     var unmatched = [];
 
-    (lines || []).forEach(function (line) {
+    var lines = (rawLines || []).slice();
+    if (isShiftedText(lines)) {
+      lines = lines.map(decodeShiftedLine);
+    }
+
+    lines.forEach(function (line) {
       var norm = normalizeLine(line);
       var hits = [];
 
@@ -278,6 +310,8 @@
     readFile: readFile,
     extractLines: extractLines,
     ocr: ocrPdf,
-    parseLines: parseLines
+    parseLines: parseLines,
+    isShiftedText: isShiftedText,
+    decodeShiftedLine: decodeShiftedLine
   };
 })();
