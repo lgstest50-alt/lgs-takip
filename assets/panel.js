@@ -78,11 +78,12 @@
     content.innerHTML = skeleton();
     var canManage = me.role === 'admin' || me.role === 'coach';
 
-    var students, exams, staff;
+    var students, exams, staff, openAssignments;
     try {
       students = await L.data.students();
       exams = await allExams();
       staff = await L.data.teachers().catch(function () { return []; });
+      openAssignments = await L.data.openAssignments().catch(function () { return []; });
     } catch (err) {
       content.innerHTML = errorCard(L.humanError(err));
       return;
@@ -122,8 +123,8 @@
         '<div class="stat-hint">son 7 gün</div></div>' +
       '<div class="stat"><div class="stat-label">Ortalama net</div><div class="stat-value">' + h.fmtNet(avgNet) + '</div>' +
         '<div class="stat-hint">son denemeler</div></div>' +
-      '<div class="stat"><div class="stat-label">Düşüşte</div><div class="stat-value ' + (declining ? 'down' : '') + '">' + h.fmtInt(declining) + '</div>' +
-        '<div class="stat-hint">son deneme öncekinden düşük</div></div>' +
+      '<div class="stat"><div class="stat-label">Açık ödev</div><div class="stat-value">' + h.fmtInt(openAssignments.length) + '</div>' +
+        '<div class="stat-hint">' + (overdueAssignments(openAssignments) ? overdueAssignments(openAssignments) + ' geciken' : 'geciken yok') + '</div></div>' +
       '</div>';
 
     html += '<div class="card" style="margin-top:16px">' +
@@ -131,6 +132,8 @@
       '<input class="input" id="student-search" placeholder="Öğrenci ara…" style="max-width:220px" />' +
       (canManage ? '<button class="btn btn-primary" id="add-student">+ Öğrenci ekle</button>' : '') + '</div>' +
       '<div id="students-table"></div></div>';
+
+    html += assignmentsCard(openAssignments, students, true);
 
     html += '<div class="card" id="egitimciler" style="margin-top:16px">' +
       '<div class="card-head"><h2>Eğitimciler</h2>' +
@@ -351,6 +354,51 @@
     });
   }
 
+  function overdueAssignments(list) {
+    var today = new Date().toISOString().slice(0, 10);
+    return list.filter(function (a) { return a.due_date && a.due_date < today; }).length;
+  }
+
+  function assignmentsCard(list, students, showStudent) {
+    var byId = {};
+    (students || []).forEach(function (s) { byId[s.id] = s; });
+    var today = new Date().toISOString().slice(0, 10);
+
+    var sorted = list.slice().sort(function (a, b) {
+      return String(a.due_date || '9999-12-31').localeCompare(String(b.due_date || '9999-12-31'));
+    }).slice(0, 8);
+
+    var rows = sorted.map(function (a) {
+      var overdue = a.due_date && a.due_date < today;
+      var student = byId[a.student_id];
+      return '<div class="topic-row">' +
+        '<span class="badge">' + h.esc(h.SUBJECT_SHORT[a.subject_code] || a.subject_code) + '</span>' +
+        '<span class="topic-name">' +
+          (showStudent && student
+            ? '<a href="student-detail.html?id=' + encodeURIComponent(student.id) + '">' +
+              h.esc(student.full_name) + '</a> · '
+            : '') +
+          h.esc(a.title) +
+          (a.question_target ? ' <span class="card-sub">(' + h.fmtInt(a.question_target) + ' soru)</span>' : '') +
+        '</span>' +
+        '<span class="badge' + (overdue ? ' badge-bad' : '') + '">' +
+          (a.due_date ? h.fmtDate(a.due_date) : 'tarih yok') + '</span>' +
+        '</div>';
+    }).join('');
+
+    var overdue = overdueAssignments(list);
+
+    return '<div class="card" style="margin-top:16px">' +
+      '<div class="card-head"><h2>Ödevler</h2>' +
+      '<span class="card-sub">' + list.length + ' açık</span>' +
+      (overdue ? '<span class="badge badge-bad">' + overdue + ' geciken</span>' : '') +
+      '</div>' +
+      (list.length
+        ? '<div class="topic-list">' + rows + '</div>'
+        : '<div class="empty"><p>Açık ödev yok.</p></div>') +
+      '</div>';
+  }
+
   async function allExams() {
     var res = await L.db.from('exams')
       .select('student_id, exam_date, total_net, estimated_score, weighted_net')
@@ -382,9 +430,11 @@
         L.data.exams(student.id),
         L.data.goal(student.id),
         L.data.topicState(student.id),
-        L.data.notes(student.id)
+        L.data.notes(student.id),
+        L.data.openAssignments()
       ]);
       ref = results[0]; exams = results[1]; goal = results[2]; state = results[3]; notes = results[4];
+      var viewerAssignments = results[5] || [];
     } catch (err) {
       content.innerHTML = errorCard(L.humanError(err));
       return;
@@ -473,6 +523,8 @@
           : '<div class="empty"><p>Not yok.</p></div>') +
         '<div class="modal-actions"><a class="btn" href="student-detail.html?id=' + encodeURIComponent(student.id) + '">Tüm detaylar →</a></div>' +
       '</div></div>';
+
+    html += assignmentsCard(viewerAssignments, students, false);
 
     content.innerHTML = html;
 

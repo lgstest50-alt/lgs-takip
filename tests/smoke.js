@@ -56,7 +56,7 @@ function makeDb(opts) {
     goals: optsDefault.goals,
     study_logs: optsDefault.logs,
     viewer_access: [],
-    assignments: [],
+    assignments: optsDefault.assignments || [],
     student_teachers: [
       { student_id: 's1', teacher_id: 'u1', is_owner: true, teacher: { full_name: 'Veli Kişi', role: 'coach' } },
       { student_id: 's1', teacher_id: 'c1', is_owner: false, teacher: { full_name: 'Koç Kişi', role: 'coach' } }
@@ -831,6 +831,33 @@ async function run(name, { page, url, role, dbOpts, skipConfigure, ignoreNavigat
     if (w.sessionStorage.getItem('lgs_just_logged_out') !== '1') return 'çıkış işareti konmadı';
     return true;
   });
+
+  ok &= await run('panel: açık ödevler listelenir (koç)', {
+    page: 'panel.html', url: 'panel.html', role: 'coach',
+    dbOpts: {
+      assignments: [
+        { id: 'a1', student_id: 's1', subject_code: 'matematik', title: 'Üslü sayılar testi',
+          question_target: 40, due_date: '2026-12-12', status: 'assigned' },
+        { id: 'a2', student_id: 's1', subject_code: 'turkce', title: 'Paragraf denemesi',
+          question_target: 20, due_date: '2026-01-01', status: 'assigned' }
+      ]
+    }
+  }, (w, body) => {
+    if (!body.includes('Açık ödev')) return 'açık ödev kartı yok';
+    if (!body.includes('Üslü sayılar testi')) return 'ödev listelenmedi';
+    if (!body.includes('1 geciken')) return 'geciken sayısı gösterilmiyor';
+    return true;
+  });
+
+  ok &= await run('panel: veli açık ödevleri görür', {
+    page: 'panel.html', url: 'panel.html', role: 'parent',
+    dbOpts: {
+      assignments: [
+        { id: 'a1', student_id: 's1', subject_code: 'matematik', title: 'Üslü sayılar testi',
+          question_target: 40, due_date: '2026-12-12', status: 'assigned' }
+      ]
+    }
+  }, (w, body) => body.includes('Üslü sayılar testi') || 'veli ödev kartını görmüyor');
 
   ok &= await run('detay: mobil gezinme sadeleşti', {
     page: 'student-detail.html', url: 'student-detail.html?id=s1', role: 'coach'

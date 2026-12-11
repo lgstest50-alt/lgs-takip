@@ -509,6 +509,18 @@
       return res.data || [];
     },
 
+    openAssignments: async function () {
+      var res = await db.from('assignments')
+        .select('id, student_id, subject_code, title, question_target, due_date, status')
+        .eq('status', 'assigned')
+        .order('due_date', { ascending: true });
+      if (res.error) {
+        console.warn('[lgs] açık ödevler okunamadı:', res.error.message);
+        return [];
+      }
+      return res.data || [];
+    },
+
     addAssignment: async function (studentId, payload) {
       var res = await db.from('assignments').insert({
         student_id: studentId,
