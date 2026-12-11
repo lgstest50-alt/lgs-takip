@@ -83,6 +83,10 @@
 - [x] Kurulum dokümanı
 
 ### Bekleyen
+
+- [ ] **5–7. sınıf desteği** — kullanıcı kararıyla ertelendi. Kapsam: `subjects`'e
+      Sosyal Bilgiler, sınav başına soru sayısı, "Soru/D/Y/Net" düzeni, puanın kapatılması.
+      Şu an uygulama yalnızca LGS 8. sınıf ders setini (6 ders, 20/10 soru) destekler.
 - [ ] S1–S6 cevapları ve canlıya alma
 - [ ] Sıralama / yüzdelik projeksiyonu (yayın bazlı karşılaştırma)
 - [ ] Push bildirimi (yeni deneme / not)
